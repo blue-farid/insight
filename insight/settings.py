@@ -37,8 +37,13 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django_apscheduler',
     'users',
+    'finance',
 ]
+
+# Reserved for future per-type price URL overrides (currently all use nerkh.io COIN API).
+FINANCE_PRICE_URLS = {}
 
 AUTH_USER_MODEL = 'users.User'
 

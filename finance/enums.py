@@ -1,0 +1,21 @@
+from django.db import models
+
+
+class ItemType(models.TextChoices):
+    GOLD_BAR_18 = "GoldBar18", "Gold 18k"
+    GOLD_24K = "Gold24k", "Gold 24k"
+    COIN_EMAMI = "CoinEmami", "Coin-Emami"
+    COIN_ROB = "CoinRob", "Coin-Rob"
+    COIN_NIM = "CoinNim", "Coin-Nim"
+    COIN_BAHAR = "CoinBahar", "Coin-Bahar"
+    COIN_PRS100 = "CoinPrs100", "Coin PRS 100"
+    COIN_PRS400 = "CoinPrs400", "Coin PRS 400"
+    BTC = "BTC", "Bitcoin"
+    USDT = "USDT", "Tether"
+    XAUT = "XAUT", "Tether Gold"
+    TON = "TON", "Toncoin"
+    SILVER = "Silver", "Silver"
+    AYAR_FUND = "AyarFund", "Ayar Fund (عیار)"
+    UNKNOWN = "Unknown", "Unknown (manual)"
+    CAR = "Car", "Car (manual)"
+    Toman = "Toman", "Toman (manual)"

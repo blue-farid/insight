@@ -1,0 +1,61 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<p><a href="{% url 'admin:finance_item_changelist' %}">&larr; Back to Items</a></p>
+<p style="color: #666;">Value (last_price) of each item over time. One point per item per day. Use the button below to save current prices without fetching, or run <strong>Test prices</strong> to fetch and update.</p>
+<p style="margin: 0.75em 0;">
+  <a href="{% url 'admin:finance_item_update_usdt_price' %}" class="button">Update USDT price</a>
+  {% if usdt_rate %}<span style="margin-left: 0.5em;">1 USDT = {{ usdt_rate|floatformat:0 }} Toman</span><span style="margin-left: 1em;"><a href="{{ toggle_url }}">{{ toggle_label }}</a></span>{% endif %}
+</p>
+<p style="color: #666; font-size: 0.9em;">Showing values in <strong>{{ currency_label }}</strong>.</p>
+<form method="get" action="{% url 'admin:finance_item_save_current_prices' %}" style="margin-bottom: 1em;">
+  <button type="submit" class="button">Save current prices to history</button>
+</form>
+
+<div style="max-width: 960px; margin: 1.5em 0;">
+  <canvas id="priceHistoryChart" width="960" height="450"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+  var labels = {{ labels_json|safe }};
+  var datasets = {{ datasets_json|safe }};
+  if (!labels.length) {
+    document.getElementById('priceHistoryChart').parentNode.innerHTML = '<p style="color:#666;">No price history yet. Use <strong>Save current prices to history</strong> above, or run <a href="{% url "admin:finance_item_testprices" %}">Test prices</a> to fetch and record.</p>';
+    return;
+  }
+  new Chart(document.getElementById('priceHistoryChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: datasets
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      interaction: {
+        mode: 'index',
+        intersect: false
+      },
+      plugins: {
+        legend: { display: true, position: 'top' }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Date' }
+        },
+        y: {
+          beginAtZero: true,
+          title: { display: true, text: 'Value ({{ currency_label }})' }
+        }
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}
