@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p><a href="{% url 'admin:finance_item_changelist' %}">&larr; Back to Items</a></p>
+  <p>Upload a JSON file exported from this app. New items will be created for your user. Price history and USDT rates are optional.</p>
+  <form method="post" enctype="multipart/form-data" action="{% url 'admin:finance_item_import_json' %}">
+    {% csrf_token %}
+    <div>
+      <label for="json_file">JSON file</label>
+      <input type="file" name="json_file" id="json_file" accept=".json,application/json" required>
+    </div>
+    <div style="margin-top: 1em;">
+      <label>
+        <input type="checkbox" name="import_price_history" value="1" checked>
+        Import price history
+      </label>
+    </div>
+    <div>
+      <label>
+        <input type="checkbox" name="import_usdt_rates" value="1">
+        Import USDT/Toman rates
+      </label>
+    </div>
+    <div style="margin-top: 1em;">
+      <input type="submit" value="Import" class="button default">
+      <a href="{% url 'admin:finance_item_changelist' %}" class="button">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

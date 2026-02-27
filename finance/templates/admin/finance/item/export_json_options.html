@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p><a href="{% url 'admin:finance_item_changelist' %}">&larr; Back to Items</a></p>
+  <p>Export your items as a JSON file. You can include price history and USDT/Toman rates.</p>
+  <form method="post" action="{% url 'admin:finance_item_export_json_options' %}">
+    {% csrf_token %}
+    <div style="margin-top: 1em;">
+      <label>
+        <input type="checkbox" name="include_price_history" value="1" checked>
+        Include price history
+      </label>
+    </div>
+    <div>
+      <label>
+        <input type="checkbox" name="include_usdt_rates" value="1">
+        Include USDT/Toman rates
+      </label>
+    </div>
+    <div style="margin-top: 1em;">
+      <input type="submit" value="Download JSON" class="button default">
+      <a href="{% url 'admin:finance_item_changelist' %}" class="button">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

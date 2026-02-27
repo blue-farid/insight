@@ -3,12 +3,14 @@ import json
 from django.contrib import admin, messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db.models import Sum
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.http import urlencode
 
 from .enums import ItemType
+from .export_import import export_items_json, import_items_json
 from .models import Item, PriceHistory, UsdtTomanRate
 from .services import get_current_price, get_final_price
 
@@ -67,6 +69,89 @@ def _currency_context(request):
         "toggle_url": toggle_url,
         "toggle_label": toggle_label,
     }
+
+
+@staff_member_required
+def export_json_options_view(request):
+    """Show export options (include price history, USDT rates) then redirect to download."""
+    if request.method == "POST":
+        history = "1" if request.POST.get("include_price_history") == "1" else "0"
+        usdt_rates = "1" if request.POST.get("include_usdt_rates") == "1" else "0"
+        ids_param = request.POST.get("ids", "").strip()
+        q = urlencode({"history": history, "usdt_rates": usdt_rates, **({"ids": ids_param} if ids_param else {})})
+        return redirect(reverse("admin:finance_item_export_json") + "?" + q)
+    context = {"title": "Export as JSON", "opts": Item._meta}
+    return render(request, "admin/finance/item/export_json_options.html", context)
+
+
+@staff_member_required
+def export_json_view(request):
+    """Export items (and optional price history / USDT rates) as JSON file."""
+    ids_param = request.GET.get("ids", "").strip()
+    include_history = request.GET.get("history", "1") == "1"
+    include_rates = request.GET.get("usdt_rates", "0") == "1"
+
+    base_qs = Item.objects.filter(user=request.user)
+    if ids_param:
+        try:
+            ids = [int(x) for x in ids_param.split(",") if x.strip()]
+            base_qs = base_qs.filter(pk__in=ids)
+        except ValueError:
+            base_qs = Item.objects.none()
+
+    payload = export_items_json(base_qs, include_price_history=include_history, include_usdt_rates=include_rates)
+    response = HttpResponse(
+        json.dumps(payload, indent=2, ensure_ascii=False),
+        content_type="application/json",
+    )
+    response["Content-Disposition"] = 'attachment; filename="finance-export.json"'
+    return response
+
+
+@staff_member_required
+def import_json_view(request):
+    """Import items (and optional price history / USDT rates) from uploaded JSON file."""
+    if request.method != "POST":
+        context = {
+            "title": "Import from JSON",
+            "opts": Item._meta,
+        }
+        return render(request, "admin/finance/item/import_json.html", context)
+
+    file = request.FILES.get("json_file")
+    if not file:
+        messages.error(request, "Please choose a JSON file to import.")
+        context = {"title": "Import from JSON", "opts": Item._meta}
+        return render(request, "admin/finance/item/import_json.html", context)
+
+    try:
+        data = json.load(file)
+    except json.JSONDecodeError as e:
+        messages.error(request, f"Invalid JSON: {e}")
+        context = {"title": "Import from JSON", "opts": Item._meta}
+        return render(request, "admin/finance/item/import_json.html", context)
+
+    import_history = request.POST.get("import_price_history", "1") == "1"
+    import_rates = request.POST.get("import_usdt_rates", "0") == "1"
+
+    created_count, errors = import_items_json(
+        request.user,
+        data,
+        import_price_history=import_history,
+        import_usdt_rates=import_rates,
+    )
+
+    if errors:
+        for err in errors[:10]:
+            messages.warning(request, err)
+        if len(errors) > 10:
+            messages.warning(request, f"... and {len(errors) - 10} more errors.")
+    if created_count:
+        messages.success(request, f"Imported {created_count} item(s).")
+    elif not errors:
+        messages.info(request, "No items found in the file or nothing to import.")
+
+    return redirect(reverse("admin:finance_item_changelist"))
 
 
 @staff_member_required
@@ -414,7 +499,7 @@ class ItemAdmin(admin.ModelAdmin):
     search_fields = ("name", "description")
     raw_id_fields = ("user",)
 
-    actions = ["recalculate_last_price", "sum_selected_items"]
+    actions = ["recalculate_last_price", "sum_selected_items", "export_selected_json"]
 
     @admin.display(description="Last price")
     def formatted_last_price(self, obj):
@@ -429,6 +514,9 @@ class ItemAdmin(admin.ModelAdmin):
             path("price-history-graph/", self.admin_site.admin_view(price_history_graph_view), name="finance_item_price_history_graph"),
             path("save-current-prices/", self.admin_site.admin_view(save_current_prices_view), name="finance_item_save_current_prices"),
             path("update-usdt-price/", self.admin_site.admin_view(update_usdt_price_view), name="finance_item_update_usdt_price"),
+            path("export-json/", self.admin_site.admin_view(export_json_view), name="finance_item_export_json"),
+            path("export-json-options/", self.admin_site.admin_view(export_json_options_view), name="finance_item_export_json_options"),
+            path("import-json/", self.admin_site.admin_view(import_json_view), name="finance_item_import_json"),
         ]
         return extra + urls
 
@@ -451,3 +539,13 @@ class ItemAdmin(admin.ModelAdmin):
             return
         url = reverse("admin:finance_item_sumselected") + "?" + urlencode({"ids": ",".join(map(str, ids))})
         return redirect(url)
+
+    @admin.action(description="Export selected as JSON")
+    def export_selected_json(self, request, queryset):
+        ids = list(queryset.values_list("pk", flat=True))
+        if not ids:
+            self.message_user(request, "No items selected.", level=40)
+            return
+        # Download immediately with default options (history=1, usdt_rates=0)
+        q = urlencode({"ids": ",".join(map(str, ids)), "history": "1", "usdt_rates": "0"})
+        return redirect(reverse("admin:finance_item_export_json") + "?" + q)
