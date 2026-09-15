@@ -13,6 +13,7 @@ from .enums import ItemType
 from .export_import import export_items_json, import_items_json
 from .models import Item, PriceHistory, UsdtTomanRate
 from .services import get_current_price, get_final_price
+from .services.rebalance import build_rebalance_plan
 
 
 def _type_display_name(value):
@@ -360,7 +361,13 @@ def sum_selected_view(request):
         .order_by("name")
     )
     total = sum(item.last_price for item in items)
-    items_display = [(item, to_display(item.last_price)) for item in items]
+    items_display = []
+    for item in items:
+        dp = to_display(item.last_price)
+        stock = item.stock if item.stock else 1
+        factor = float(item.factor) if item.factor else 1
+        base_price = dp / (stock * factor) if (stock * factor) else 0
+        items_display.append((item, dp, stock, factor, base_price))
     context = {
         "title": "Sum selected items",
         "items_display": items_display,
@@ -455,6 +462,231 @@ def price_history_graph_view(request):
     return render(request, "admin/finance/item/price_history_graph.html", context)
 
 
+CATEGORY_SLUGS = {cat: cat.lower().replace(" ", "-") for cat in CATEGORY_GROUPS}
+SLUG_TO_CATEGORY = {slug: cat for cat, slug in CATEGORY_SLUGS.items()}
+# {category label: [type value, ...]}
+CATEGORY_TYPE_VALUES = {
+    cat: [t.value for t in type_list] for cat, type_list in CATEGORY_GROUPS.items()
+}
+
+
+def _parse_pct(raw):
+    """Parse a percentage input; return None for blank/invalid/zero-or-less."""
+    if raw is None:
+        return None
+    raw = raw.strip().replace("%", "")
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
+@staff_member_required
+def rebalance_view(request):
+    """
+    Admin view: plan how to reach target percentages.
+
+    Pick target percentages for item types and/or categories, and optionally
+    pick items to sell as the funding source. The result says how much to buy
+    of what, and how much to sell of what (or how much new money to add when
+    no source is selected).
+    """
+    cc = _currency_context(request)
+    to_display = cc["to_display"]
+
+    all_items = list(Item.objects.filter(user=request.user).order_by("name"))
+    priced_items = [i for i in all_items if i.last_price]
+
+    # The whole form state lives in the query string on GET, so a plan is
+    # bookmarkable and toggling exclusions or currency keeps it. POST works too.
+    data = request.POST if request.method == "POST" else request.GET
+
+    def _id_list(name):
+        """IDs from repeated params (?x=1&x=2) or comma-separated (?x=1,2)."""
+        found = set()
+        for raw in data.getlist(name):
+            for part in str(raw).split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                try:
+                    found.add(int(part))
+                except ValueError:
+                    continue
+        return found
+
+    entered_types = {}
+    entered_categories = {}
+    excluded_ids = _id_list("exclude")
+    selected_source_ids = _id_list("sources")
+
+    submitted = request.method == "POST" or bool(
+        excluded_ids
+        or selected_source_ids
+        or any(k.startswith(("target_type_", "target_cat_")) for k in request.GET)
+    )
+
+    for choice_value, _ in ItemType.choices:
+        pct = _parse_pct(data.get(f"target_type_{choice_value}"))
+        if pct is not None:
+            entered_types[choice_value] = pct
+    for cat, slug in CATEGORY_SLUGS.items():
+        pct = _parse_pct(data.get(f"target_cat_{slug}"))
+        if pct is not None:
+            entered_categories[cat] = pct
+
+    # Excluded items are out of the portfolio entirely: out of the total, out of
+    # every percentage, and not available as a funding source.
+    active_items = [i for i in priced_items if i.pk not in excluded_ids]
+    excluded_items = [i for i in priced_items if i.pk in excluded_ids]
+    total = sum(float(i.last_price) for i in active_items)
+    excluded_total = sum(float(i.last_price) for i in excluded_items)
+
+    value_by_type = {}
+    for item in active_items:
+        value_by_type[item.type] = value_by_type.get(item.type, 0.0) + float(item.last_price)
+
+    # Form rows: every type you actually hold, plus every type with a target set
+    type_rows = []
+    for choice_value, choice_label in ItemType.choices:
+        current = value_by_type.get(choice_value, 0.0)
+        if current <= 0 and choice_value not in entered_types:
+            continue
+        type_rows.append({
+            "key": choice_value,
+            "label": choice_label,
+            "field": f"target_type_{choice_value}",
+            "current_value": to_display(current),
+            "current_pct": round(current / total * 100, 2) if total else 0,
+            "entered": entered_types.get(choice_value, ""),
+        })
+
+    category_rows = []
+    for cat in ["Golds", "Crypto", "Not Rial Money", "Cash", "Others"]:
+        if cat not in CATEGORY_TYPE_VALUES:
+            continue
+        current = sum(value_by_type.get(t, 0.0) for t in CATEGORY_TYPE_VALUES[cat])
+        category_rows.append({
+            "key": cat,
+            "label": cat,
+            "field": f"target_cat_{CATEGORY_SLUGS[cat]}",
+            "current_value": to_display(current),
+            "current_pct": round(current / total * 100, 2) if total else 0,
+            "entered": entered_categories.get(cat, ""),
+        })
+
+    source_rows = []
+    for item in priced_items:
+        source_rows.append({
+            "item": item,
+            "type_label": item.get_type_display(),
+            "value": to_display(float(item.last_price)),
+            "checked": item.pk in selected_source_ids and item.pk not in excluded_ids,
+            "excluded": item.pk in excluded_ids,
+        })
+
+    context = {
+        "title": "Rebalance planner",
+        "opts": Item._meta,
+        "type_rows": type_rows,
+        "category_rows": category_rows,
+        "source_rows": source_rows,
+        "total_value": to_display(total),
+        "excluded_total": to_display(excluded_total),
+        "excluded_count": len(excluded_items),
+        "excluded_names": ", ".join(i.name for i in excluded_items),
+        "submitted": submitted,
+        "display_currency": cc["display_currency"],
+        "usdt_rate": cc["usdt_rate"],
+        "currency_label": cc["currency_label"],
+        "toggle_url": cc["toggle_url"],
+        "toggle_label": cc["toggle_label"],
+    }
+
+    if not submitted:
+        return render(request, "admin/finance/item/rebalance.html", context)
+
+    targets = (
+        [{"basis": "type", "key": k, "target_pct": v} for k, v in entered_types.items()]
+        + [{"basis": "category", "key": k, "target_pct": v} for k, v in entered_categories.items()]
+    )
+    if not active_items:
+        context["errors"] = [
+            "You excluded every item, so there's no portfolio left to rebalance."
+            if excluded_items else
+            "None of your items have a value yet. Recalculate item prices first."
+        ]
+        return render(request, "admin/finance/item/rebalance.html", context)
+
+    if not targets:
+        # Running with nothing targeted is legitimate: it just reports the
+        # current allocation (with any exclusions applied) and plans nothing.
+        context["show_current_only"] = True
+        return render(request, "admin/finance/item/rebalance.html", context)
+
+    source_items = [i for i in active_items if i.pk in selected_source_ids]
+
+    plan = build_rebalance_plan(
+        items=active_items,
+        targets=targets,
+        source_items=source_items,
+        type_to_category=TYPE_TO_CATEGORY,
+        category_types=CATEGORY_TYPE_VALUES,
+        type_label=_type_display_name,
+    )
+
+    context["errors"] = plan.errors
+    context["warnings"] = plan.warnings
+    context["plan_mode"] = plan.mode
+    context["total_before"] = to_display(plan.total_before)
+    context["total_after"] = to_display(plan.total_after)
+    context["money_needed"] = to_display(plan.money_needed)
+    context["total_to_move"] = to_display(plan.total_to_move)
+    context["spare_money"] = to_display(plan.spare_money)
+    context["has_spare"] = plan.spare_money > 0.005
+    context["plan_targets"] = [
+        {
+            "label": t.label,
+            "basis": t.basis,
+            "current_pct": round(t.current_pct, 2),
+            "target_pct": t.target_pct,
+            "current_value": to_display(t.current_value),
+            "target_value": to_display(t.target_value),
+            "buy_value": to_display(t.buy_value),
+            "buy_units": t.buy_units,
+            "unit_price": to_display(t.unit_price) if t.unit_price else None,
+            "over_target": t.over_target,
+            "candidates": [
+                {
+                    "label": c["label"],
+                    "unit_price": to_display(c["unit_price"]),
+                    "units": c["units"],
+                }
+                for c in t.candidates
+            ],
+        }
+        for t in plan.targets
+    ]
+    context["plan_sources"] = [
+        {
+            "name": s.item.name,
+            "type_label": s.item.get_type_display(),
+            "current_value": to_display(s.current_value),
+            "sell_value": to_display(s.sell_value),
+            "sell_units": s.sell_units,
+            "stock": s.item.stock,
+            "remaining_value": to_display(s.remaining_value),
+            "inside_target": s.inside_target,
+        }
+        for s in plan.sources
+    ]
+    context["has_plan"] = plan.ok
+    return render(request, "admin/finance/item/rebalance.html", context)
+
+
 @admin.register(UsdtTomanRate)
 class UsdtTomanRateAdmin(admin.ModelAdmin):
     list_display = ("rate", "updated_at")
@@ -499,7 +731,7 @@ class ItemAdmin(admin.ModelAdmin):
     search_fields = ("name", "description")
     raw_id_fields = ("user",)
 
-    actions = ["recalculate_last_price", "sum_selected_items", "export_selected_json"]
+    actions = ["recalculate_last_price", "sum_selected_items", "rebalance_from_selected", "export_selected_json"]
 
     @admin.display(description="Last price")
     def formatted_last_price(self, obj):
@@ -517,6 +749,7 @@ class ItemAdmin(admin.ModelAdmin):
             path("export-json/", self.admin_site.admin_view(export_json_view), name="finance_item_export_json"),
             path("export-json-options/", self.admin_site.admin_view(export_json_options_view), name="finance_item_export_json_options"),
             path("import-json/", self.admin_site.admin_view(import_json_view), name="finance_item_import_json"),
+            path("rebalance/", self.admin_site.admin_view(rebalance_view), name="finance_item_rebalance"),
         ]
         return extra + urls
 
@@ -538,6 +771,15 @@ class ItemAdmin(admin.ModelAdmin):
             self.message_user(request, "No items selected.", level=40)
             return
         url = reverse("admin:finance_item_sumselected") + "?" + urlencode({"ids": ",".join(map(str, ids))})
+        return redirect(url)
+
+    @admin.action(description="Rebalance: sell from selected items")
+    def rebalance_from_selected(self, request, queryset):
+        ids = list(queryset.values_list("pk", flat=True))
+        if not ids:
+            self.message_user(request, "No items selected.", level=40)
+            return
+        url = reverse("admin:finance_item_rebalance") + "?" + urlencode({"sources": ",".join(map(str, ids))})
         return redirect(url)
 
     @admin.action(description="Export selected as JSON")
