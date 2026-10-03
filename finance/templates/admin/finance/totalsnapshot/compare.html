@@ -1,0 +1,140 @@
+{% extends "admin/base_site.html" %}
+{% load i18n finance_format %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}
+<style>
+  .fx-up { color: var(--fx-buy-fg); font-weight: 600; }
+  .fx-down { color: var(--fx-sell-fg); font-weight: 600; }
+  .fx-stat-delta { margin-top: 4px; font-size: 0.9em; font-variant-numeric: tabular-nums; }
+  .fx-vs { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; margin: 0 0 1em; }
+  .fx-vs strong { font-variant-numeric: tabular-nums; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin:finance_totalsnapshot_changelist' %}">Total snapshots</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="fx-page">
+<a class="fx-back" href="{% url 'admin:finance_totalsnapshot_changelist' %}">&larr; Back to snapshots</a>
+
+<div class="fx-vs fx-muted">
+  <span>From <strong>{{ old.created_at|date:"Y-m-d H:i" }}</strong></span>
+  <span>→</span>
+  <span>To <strong>{{ new.created_at|date:"Y-m-d H:i" }}</strong></span>
+  <span>({{ old.created_at|timesince:new.created_at }} apart)</span>
+</div>
+
+{% comment %} One tile per headline number: before → after, and the change. {% endcomment %}
+<div class="fx-stats">
+  <div class="fx-stat">
+    <div class="fx-stat-label">Total (Toman)</div>
+    <div class="fx-stat-value">{{ new.total_toman|currency:0 }}</div>
+    <div class="fx-stat-delta fx-muted">was {{ old.total_toman|currency:0 }}</div>
+    {% if toman_delta %}<div class="fx-stat-delta {% if toman_delta.abs > 0 %}fx-up{% elif toman_delta.abs < 0 %}fx-down{% endif %}">
+      {% if toman_delta.abs > 0 %}+{% endif %}{{ toman_delta.abs|currency:0 }}{% if toman_delta.pct is not None %} ({% if toman_delta.pct > 0 %}+{% endif %}{{ toman_delta.pct|floatformat:2 }}%){% endif %}
+    </div>{% endif %}
+  </div>
+  <div class="fx-stat">
+    <div class="fx-stat-label">Total (USDT)</div>
+    <div class="fx-stat-value">{{ new.total_usdt|currency:2 }}</div>
+    <div class="fx-stat-delta fx-muted">was {{ old.total_usdt|currency:2 }}</div>
+    {% if usdt_delta %}<div class="fx-stat-delta {% if usdt_delta.abs > 0 %}fx-up{% elif usdt_delta.abs < 0 %}fx-down{% endif %}">
+      {% if usdt_delta.abs > 0 %}+{% endif %}{{ usdt_delta.abs|currency:2 }}{% if usdt_delta.pct is not None %} ({% if usdt_delta.pct > 0 %}+{% endif %}{{ usdt_delta.pct|floatformat:2 }}%){% endif %}
+    </div>{% endif %}
+  </div>
+  <div class="fx-stat">
+    <div class="fx-stat-label">1 USDT (Toman)</div>
+    <div class="fx-stat-value">{{ new.usdt_rate|currency:0 }}</div>
+    <div class="fx-stat-delta fx-muted">was {{ old.usdt_rate|currency:0 }}</div>
+    {% if rate_delta %}<div class="fx-stat-delta fx-muted">
+      {% if rate_delta.abs > 0 %}+{% endif %}{{ rate_delta.abs|currency:0 }}{% if rate_delta.pct is not None %} ({% if rate_delta.pct > 0 %}+{% endif %}{{ rate_delta.pct|floatformat:2 }}%){% endif %}
+    </div>{% endif %}
+  </div>
+</div>
+
+{% if not has_breakdown %}
+<div class="fx-alert fx-warn">
+  One of these snapshots was saved before per-item details were recorded, so only the totals can be compared.
+  Snapshots saved from now on include every item.
+</div>
+{% else %}
+
+<h2>By category</h2>
+<div class="fx-table-wrap">
+<table class="fx-table">
+  <thead><tr>
+    <th>Category</th>
+    <th class="fx-num">Before</th><th class="fx-num">After</th>
+    <th class="fx-num">Change</th><th class="fx-num">%</th>
+    <th class="fx-num">Before $</th><th class="fx-num">After $</th><th class="fx-num">Change $</th>
+  </tr></thead>
+  <tbody>
+    {% for c in cat_rows %}
+    <tr>
+      <td>{{ c.label }}</td>
+      <td class="fx-num">{{ c.before|currency:0 }}</td>
+      <td class="fx-num">{{ c.after|currency:0 }}</td>
+      <td class="fx-num {% if c.delta > 0.5 %}fx-up{% elif c.delta < -0.5 %}fx-down{% else %}fx-muted{% endif %}">{% if c.delta > 0 %}+{% endif %}{{ c.delta|currency:0 }}</td>
+      <td class="fx-num fx-muted">{% if c.delta_pct is not None %}{% if c.delta_pct > 0 %}+{% endif %}{{ c.delta_pct|floatformat:2 }}%{% else %}new{% endif %}</td>
+      <td class="fx-num">{{ c.before_usdt|currency:2 }}</td>
+      <td class="fx-num">{{ c.after_usdt|currency:2 }}</td>
+      <td class="fx-num {% if c.delta_usdt > 0.005 %}fx-up{% elif c.delta_usdt < -0.005 %}fx-down{% else %}fx-muted{% endif %}">{% if c.delta_usdt > 0 %}+{% endif %}{{ c.delta_usdt|currency:2 }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot><tr>
+    <td>Total</td>
+    <td class="fx-num">{{ cat_total_before|currency:0 }}</td>
+    <td class="fx-num">{{ cat_total_after|currency:0 }}</td>
+    <td class="fx-num"></td><td></td>
+    <td class="fx-num">{{ old.total_usdt|currency:2 }}</td>
+    <td class="fx-num">{{ new.total_usdt|currency:2 }}</td>
+    <td></td>
+  </tr></tfoot>
+</table>
+</div>
+
+<h2>Items that changed</h2>
+{% if rows %}
+<div class="fx-table-wrap">
+<table class="fx-table">
+  <thead><tr>
+    <th>Item</th><th>Type</th><th>Quantity (stock × factor)</th>
+    <th class="fx-num">Before</th><th class="fx-num">After</th>
+    <th class="fx-num">Change</th><th class="fx-num">%</th>
+    <th class="fx-num">Before $</th><th class="fx-num">After $</th><th class="fx-num">Change $</th>
+  </tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.name }}
+        {% if r.status == 'added' %}<span class="fx-badge fx-buy">new</span>{% elif r.status == 'removed' %}<span class="fx-badge fx-sell">removed</span>{% endif %}
+      </td>
+      <td class="fx-muted">{{ r.type_label }}</td>
+      <td>{% if r.qty_changed %}<span class="fx-muted">{{ r.before_qty }}</span> → <strong>{{ r.after_qty }}</strong>{% else %}<span class="fx-muted">{{ r.after_qty|default:r.before_qty }}</span>{% endif %}</td>
+      <td class="fx-num">{{ r.before|currency:0 }}</td>
+      <td class="fx-num">{{ r.after|currency:0 }}</td>
+      <td class="fx-num {% if r.delta > 0 %}fx-up{% elif r.delta < 0 %}fx-down{% endif %}">{% if r.delta > 0 %}+{% endif %}{{ r.delta|currency:0 }}</td>
+      <td class="fx-num fx-muted">{% if r.delta_pct is not None %}{% if r.delta_pct > 0 %}+{% endif %}{{ r.delta_pct|floatformat:2 }}%{% else %}—{% endif %}</td>
+      <td class="fx-num">{{ r.before_usdt|currency:2 }}</td>
+      <td class="fx-num">{{ r.after_usdt|currency:2 }}</td>
+      <td class="fx-num {% if r.delta_usdt > 0 %}fx-up{% elif r.delta_usdt < 0 %}fx-down{% endif %}">{% if r.delta_usdt > 0 %}+{% endif %}{{ r.delta_usdt|currency:2 }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="fx-hint">Sorted by the size of the change. A changed quantity means you bought, sold or edited the holding; the same quantity with a different value is a price move. Toman columns first, then USDT at each snapshot's own rate ($) — so a rate change alone moves the Toman side but not the $ side.</p>
+{% else %}
+<div class="fx-empty">Nothing changed between these two snapshots.</div>
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

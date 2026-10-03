@@ -1,25 +1,80 @@
 {% extends "admin/change_list.html" %}
+{% load finance_format %}
+
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}
+<style>
+  /* Tools: primary actions first, data import/export pushed to the right. */
+  #content .object-tools { float: none; display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 0 0 22px; padding: 0; }
+  #content .object-tools li { margin: 0; display: flex; }
+  #content .object-tools li form { display: flex !important; }
+  #content .object-tools a { border-radius: 6px; }
+  #content .object-tools button.button { font-family: inherit; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 0 16px; font-size: 0.8rem; font-weight: 500; line-height: 20px; background: var(--object-tools-bg); color: var(--object-tools-fg); border: 0; cursor: pointer; }
+  #content .object-tools button.button:hover { background: var(--object-tools-hover-bg); }
+  .fx-stats { margin: 4px 0 22px; gap: 14px; }
+  .fx-stat { padding: 14px 18px; }
+  #changelist #toolbar { padding-bottom: 14px; }
+  #changelist .actions { margin-bottom: 14px; }
+  #changelist-filter { margin-left: 20px; }
+  #changelist-filter li { padding: 3px 0; }
+  /* Numbers read better right-aligned with even-width digits. */
+  #result_list td.field-factor, #result_list td.field-stock,
+  #result_list td.field-formatted_last_price, #result_list td.field-formatted_blocked,
+  #result_list th.column-factor, #result_list th.column-stock,
+  #result_list th.column-formatted_last_price, #result_list th.column-formatted_blocked {
+    text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  #result_list td.field-formatted_last_price { font-weight: 600; }
+  #result_list tbody tr:hover { background: var(--fx-row-hover); }
+  #result_list th.field-name a { font-weight: 600; }
+  #result_list th.field-name { min-width: 11em; }
+  #result_list td.field-type { min-width: 7em; }
+  #result_list td.field-description { color: var(--fx-quiet); max-width: 22em; }
+</style>
+{% endblock %}
+
+{% block content_title %}{{ block.super }}
+{% if summary %}
+<div class="fx-stats">
+  <div class="fx-stat">
+    <div class="fx-stat-label">Total value{% if cl.has_filters and cl.get_filters_params %} (filtered){% endif %}</div>
+    <div class="fx-stat-value">{{ summary.total|currency:0 }} <small>Toman</small></div>
+  </div>
+  <div class="fx-stat">
+    <div class="fx-stat-label">Items</div>
+    <div class="fx-stat-value">{{ summary.count }}</div>
+  </div>
+  <div class="fx-stat">
+    <div class="fx-stat-label">1 USDT</div>
+    <div class="fx-stat-value">{% if summary.usdt_rate %}{{ summary.usdt_rate|floatformat:0 }} <small>Toman</small>{% else %}<small>not fetched yet</small>{% endif %}</div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
 {% block object-tools-items %}
 {{ block.super }}
 <li>
-  <a href="{% url 'admin:finance_item_update_usdt_price' %}" class="button">Update USDT price</a>
+  <a href="{% url 'admin:finance_item_update_usdt_price' %}?next={{ request.get_full_path|urlencode }}" class="button" role="button">↻ Update USDT price</a>
 </li>
 <li>
-  <a href="{% url 'admin:finance_item_sumlastprices' %}" class="button">Sum last prices</a>
+  {% include "admin/finance/_save_total.html" %}
 </li>
 <li>
-  <a href="{% url 'admin:finance_item_testprices' %}" class="button">Test prices</a>
+  <a href="{% url 'admin:finance_item_sumlastprices' %}" class="button" role="button">Sum last prices</a>
 </li>
 <li>
-  <a href="{% url 'admin:finance_item_price_history_graph' %}" class="button">Price history</a>
+  <a href="{% url 'admin:finance_item_testprices' %}" class="button" role="button">↻ Update all prices</a>
 </li>
 <li>
-  <a href="{% url 'admin:finance_item_rebalance' %}" class="button">Rebalance planner</a>
+  <a href="{% url 'admin:finance_item_price_history_graph' %}" class="button" role="button">Price history</a>
 </li>
 <li>
-  <a href="{% url 'admin:finance_item_export_json_options' %}" class="button">Export as JSON</a>
+  <a href="{% url 'admin:finance_item_rebalance' %}" class="button" role="button">Rebalance planner</a>
 </li>
 <li>
-  <a href="{% url 'admin:finance_item_import_json' %}" class="button">Import from JSON</a>
+  <a href="{% url 'admin:finance_item_export_json_options' %}" class="button" role="button">Export JSON</a>
+</li>
+<li>
+  <a href="{% url 'admin:finance_item_import_json' %}" class="button" role="button">Import JSON</a>
 </li>
 {% endblock %}

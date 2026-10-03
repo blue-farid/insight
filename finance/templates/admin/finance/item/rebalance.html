@@ -3,74 +3,79 @@
 
 {% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
 
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}{% endblock %}
+
 {% block content %}
 <style>
-  /* Colours come from the admin's own theme variables, so this page follows
-     whatever theme is active (light, dark or auto) instead of forcing its own.
-     The buy/sell tints are translucent on purpose — they read correctly over a
-     light or a dark background without needing two sets of values. */
-  .rb-table { border-collapse: collapse; margin-top: 0.75em; }
-  .rb-table th, .rb-table td {
-    padding: 7px 10px;
-    border: 1px solid var(--hairline-color, rgba(128, 128, 128, 0.35));
-  }
-  .rb-table th { text-align: left; background: var(--darkened-bg, rgba(128, 128, 128, 0.12)); }
-  .rb-table tfoot tr { font-weight: bold; background: var(--darkened-bg, rgba(128, 128, 128, 0.12)); }
-  .rb-num { text-align: right; }
-  .rb-panel {
-    border: 1px solid var(--hairline-color, rgba(128, 128, 128, 0.35));
-    border-radius: 4px;
-    padding: 1em 1.25em;
-    margin: 1em 0;
-    background: var(--darkened-bg, rgba(128, 128, 128, 0.12));
-    color: var(--body-fg, inherit);
-  }
-  .rb-cols { display: flex; gap: 2em; flex-wrap: wrap; align-items: flex-start; }
-  .rb-hint { color: var(--body-quiet-color, #888); font-size: 0.9em; }
+  /* Page-specific bits on top of the shared finance styles (_ui.html). */
+  .rb-table { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums;
+    border: 1px solid var(--fx-border); border-radius: var(--fx-radius); overflow: hidden;
+    background: var(--fx-card-bg); margin-top: 0.5em; }
+  .rb-table th, .rb-table td { padding: 8px 11px; border: 0; border-bottom: 1px solid var(--fx-border); vertical-align: middle; }
+  .rb-table thead th { text-align: left; background: var(--fx-soft); font-size: 0.78em; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--fx-quiet); white-space: nowrap; }
+  .rb-table tbody tr:hover { background: var(--fx-row-hover); }
+  .rb-table tbody tr:last-child td { border-bottom: 0; }
+  .rb-table tfoot td { font-weight: 600; background: var(--fx-soft); border-top: 1px solid var(--fx-border); border-bottom: 0; }
+  .rb-num, .rb-table thead th.rb-num { text-align: right; white-space: nowrap; }
+  .rb-panel { border: 1px solid var(--fx-border); border-left: 4px solid var(--fx-accent);
+    border-radius: var(--fx-radius); padding: 1em 1.25em; margin: 1em 0 1.5em; background: var(--fx-soft); }
+  .rb-panel p:first-child { margin-top: 0; }
+  .rb-panel p:last-child { margin-bottom: 0; }
+  .rb-cols { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); align-items: start; }
+  .rb-cols > div { border: 1px solid var(--fx-border); border-radius: var(--fx-radius);
+    background: var(--fx-card-bg); box-shadow: var(--fx-shadow); padding: 14px 16px; min-width: 0; overflow-x: auto; }
+  .rb-cols h2 { margin: 0 0 0.4em; font-size: 1.05em; }
+  .rb-cols .rb-table { border-radius: 8px; }
+  .rb-hint { color: var(--fx-quiet); font-size: 0.9em; line-height: 1.55; }
   .rb-pct { width: 80px; text-align: right; }
-  .rb-err { color: var(--error-fg, #e35b5b); }
-  .rb-warn { color: var(--rb-warn-fg); }
-  .rb-buy { background: rgba(70, 160, 80, 0.22); font-weight: bold; }
-  .rb-sell { background: rgba(200, 80, 60, 0.22); font-weight: bold; }
-  .rb-src-list {
-    max-height: 320px;
-    overflow-y: auto;
-    border: 1px solid var(--hairline-color, rgba(128, 128, 128, 0.35));
-    padding: 0.5em;
-    background: transparent;
-  }
-  .rb-src-list label { display: block; padding: 3px 2px; }
-  .rb-excluded { opacity: 0.45; text-decoration: line-through; }
-  .rb-excluded input[type=checkbox] { text-decoration: none; }
-
-  /* One value the admin has no variable for. Amber that stays legible on a
-     light ground, lightened for dark so it doesn't go muddy. */
-  :root { --rb-warn-fg: #8a5300; }
-  html[data-theme="dark"] { --rb-warn-fg: #e0a33c; }
-  @media (prefers-color-scheme: dark) {
-    html:not([data-theme="light"]) { --rb-warn-fg: #e0a33c; }
-  }
+  .rb-pct:not(:placeholder-shown) { font-weight: 600; border-color: var(--fx-accent); }
+  .rb-err { color: var(--error-fg, #ba2121); }
+  .rb-warn { color: var(--fx-warn-fg); }
+  p.rb-err, p.rb-warn { padding: 10px 14px; border-radius: 8px; border-left: 4px solid currentColor; }
+  p.rb-err { background: rgba(186, 33, 33, 0.09); }
+  p.rb-warn { background: var(--fx-warn-bg); }
+  .rb-buy { background: var(--fx-buy-bg); color: var(--fx-buy-fg); font-weight: 600; }
+  .rb-sell { background: var(--fx-sell-bg); color: var(--fx-sell-fg); font-weight: 600; }
+  span.rb-sell { padding: 1px 6px; border-radius: 4px; }
+  .rb-src-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--fx-border); border-radius: 8px; }
+  .rb-src-list .rb-table { border: 0; border-radius: 0; overflow: visible; margin: 0; }
+  .rb-src-list thead th { position: sticky; top: 0; z-index: 1; }
+  .rb-excluded td { opacity: 0.45; }
+  .rb-excluded td:first-child { text-decoration: line-through; }
+  .rb-options { border: 1px solid var(--fx-border); border-radius: var(--fx-radius); padding: 12px 16px; margin: 18px 0 0; background: var(--fx-soft); }
+  .rb-options p { margin: 6px 0; }
+  .rb-options label { cursor: pointer; }
+  .rb-submit input[type=submit] { padding: 10px 26px; font-size: 1em; }
+  .rb-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px;
+    border: 1px dashed var(--fx-border); border-radius: var(--fx-radius); margin: 0.5em 0 1em; }
+  .rb-page hr { border: 0; border-top: 1px solid var(--fx-border); margin: 2em 0 1em; }
+  .rb-page h3 { margin: 1.6em 0 0.4em; }
+  .rb-page .rb-table + .rb-hint, .rb-page .rb-table ~ p.rb-hint { margin-top: 0.6em; }
 </style>
 
-<h1>{{ title }}</h1>
-<p><a href="{% url 'admin:finance_item_changelist' %}">&larr; Back to Items</a></p>
-<p class="rb-hint">
+<div class="fx-page rb-page">
+{% include "admin/finance/_back.html" %}
+<p class="fx-lead">
   Say what percentage you want each type or category to be. Optionally pick items to sell
   as the funding source — pick nothing and the plan uses new money from outside instead.
   Exclude anything you don't want counted at all (a car, say) and it drops out of the total
   and every percentage.
 </p>
 
-<p style="margin: 0.75em 0;">
-  {% if usdt_rate %}<span>1 USDT = {{ usdt_rate|floatformat:0 }} Toman</span>
-  <span style="margin-left: 1em;"><a href="{{ toggle_url }}">{{ toggle_label }}</a></span>{% endif %}
-</p>
-<p class="rb-hint">
-  Values in <strong>{{ currency_label }}</strong>. Portfolio total now:
-  <strong>{{ total_value|currency:0 }} {{ currency_label }}</strong>{% if excluded_count %},
-  after leaving out {{ excluded_count }} excluded item{{ excluded_count|pluralize }}
-  worth {{ excluded_total|currency:0 }} ({{ excluded_names }}){% endif %}.
-</p>
+{% include "admin/finance/_toolbar.html" %}
+<div class="fx-stats">
+  <div class="fx-stat">
+    <div class="fx-stat-label">Portfolio total now</div>
+    <div class="fx-stat-value">{{ total_value|currency:0 }} <small>{{ currency_label }}</small></div>
+  </div>
+  {% if excluded_count %}
+  <div class="fx-stat">
+    <div class="fx-stat-label">Excluded ({{ excluded_count }} item{{ excluded_count|pluralize }})</div>
+    <div class="fx-stat-value">{{ excluded_total|currency:0 }} <small>{{ excluded_names }}</small></div>
+  </div>
+  {% endif %}
+</div>
 
 {% for e in errors %}<p class="rb-err">{{ e }}</p>{% endfor %}
 {% for w in warnings %}<p class="rb-warn">{{ w }}</p>{% endfor %}
@@ -79,6 +84,7 @@
 <div class="rb-cols">
 
   {% if display_currency == 'usdt' %}<input type="hidden" name="currency" value="usdt">{% endif %}
+  {% if current_plan %}<input type="hidden" name="plan" value="{{ current_plan.pk }}">{% endif %}
 
   <div>
     <h2>Target % — by type</h2>
@@ -150,7 +156,7 @@
               {{ row.item.name }}
               <span class="rb-hint">— {{ row.type_label }}</span>
             </td>
-            <td class="rb-num">{{ row.value|currency:0 }}</td>
+            <td class="rb-num">{{ row.value|currency:0 }}{% if row.blocked %}<br><span class="rb-hint" title="Blocked — can't be sold">🔒 {{ row.blocked|currency:0 }}</span>{% endif %}</td>
             <td style="text-align: center;">
               <input type="checkbox" class="rb-sell-cb" name="sources" value="{{ row.item.pk }}"
                      {% if row.checked %}checked{% endif %} {% if row.excluded %}disabled{% endif %}>
@@ -178,10 +184,70 @@
 
 </div>
 
-<p style="margin-top: 1.25em;">
+<div class="rb-options">
+<p>
+  <label>
+    <input type="checkbox" name="transform" value="1" {% if transform %}checked{% endif %}>
+    <strong>Transform</strong>
+  </label>
+  <span class="rb-hint">— with no items ticked to sell, sell whatever targeted group is above its
+  target down to it, and use that money to buy the groups below theirs. No new money; the total
+  stays the same.</span>
+</p>
+{% if has_blocked or exclude_blocked %}
+<p>
+  <label>
+    <input type="checkbox" name="exclude_blocked" value="1" {% if exclude_blocked %}checked{% endif %}
+           onchange="document.getElementById('rb-form').submit();">
+    <strong>Exclude blocked</strong>
+  </label>
+  <span class="rb-hint">— leave the blocked part of every item out of the total and all
+  percentages. Unticked, blocked value still counts (it just can't be sold).</span>
+</p>
+{% endif %}
+</div>
+<p class="rb-submit">
   <input type="submit" value="Build plan" class="default">
 </p>
 </form>
+
+{% if submitted and plan_query %}
+<form method="post" action="{% url 'admin:finance_item_rebalance_save' %}" class="rb-save">
+  {% csrf_token %}
+  <input type="hidden" name="query" value="{{ plan_query }}">
+  {% if current_plan %}<input type="hidden" name="plan" value="{{ current_plan.pk }}">{% endif %}
+  <input type="text" name="name" placeholder="{% if current_plan %}{{ current_plan.name }}{% else %}Plan name{% endif %}" style="width: 16em;">
+  {% if current_plan %}
+  <input type="submit" name="update" value="Update “{{ current_plan.name }}”" class="default">
+  <input type="submit" value="Save as new">
+  {% else %}
+  <input type="submit" value="Save plan">
+  {% endif %}
+</form>
+{% endif %}
+
+{% if saved_plans %}
+<h3>Saved plans</h3>
+<table class="rb-table">
+  <thead><tr><th>Name</th><th>Saved</th><th></th></tr></thead>
+  <tbody>
+    {% for sp in saved_plans %}
+    <tr>
+      <td><a href="{% url 'admin:finance_item_rebalance' %}?{% if sp.query %}{{ sp.query }}&amp;{% endif %}plan={{ sp.pk }}">{% if current_plan.pk == sp.pk %}<strong>{{ sp.name }}</strong> <span class="rb-hint">(open)</span>{% else %}{{ sp.name }}{% endif %}</a></td>
+      <td class="rb-hint">{{ sp.created_at|date:"Y-m-d H:i" }}</td>
+      <td>
+        <form method="post" action="{% url 'admin:finance_item_rebalance_delete' sp.pk %}" style="margin: 0;"
+              onsubmit="return confirm('Delete this plan?');">
+          {% csrf_token %}
+          <input type="submit" value="Delete" style="background: none; border: 0; color: var(--error-fg, #ba2121); cursor: pointer; padding: 4px 8px;">
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="rb-hint">A saved plan keeps its targets and ticks; opening it re-runs it on today's values.</p>
+{% endif %}
 
 <script>
   // Excluding an item takes it out of the portfolio, so it can't also be a
@@ -254,15 +320,27 @@
     {% if has_spare %}
     <p>
       Of that, <strong>{{ total_to_move|currency:0 }}</strong> buys the targets below and
-      <strong>{{ spare_money|currency:0 }}</strong> goes into whatever you didn't target — cash,
-      or anything else you don't care about. Parking it there is what dilutes the rest down to
-      the percentages you asked for.
+      <strong>{{ spare_money|currency:0 }}</strong> goes into <strong>{{ spare_category }}</strong>.
+      Parking it there is what dilutes the rest down to the percentages you asked for.
     </p>
     {% endif %}
     <p class="rb-hint">
       Portfolio total goes from {{ total_before|currency:0 }} to
       <strong>{{ total_after|currency:0 }} {{ currency_label }}</strong>. This is the cheapest way
       to reach your targets without selling anything.
+    </p>
+  {% elif plan_mode == 'transform' %}
+    <p style="font-size: 1.1em;">
+      Transform: sell <strong>{{ total_sold|currency:0 }} {{ currency_label }}</strong> from the
+      groups above their target and buy <strong>{{ total_to_move|currency:0 }}</strong> of the
+      groups below theirs.
+    </p>
+    {% if has_spare %}
+    <p>The remaining <strong>{{ spare_money|currency:0 }}</strong> goes into
+      <strong>{{ spare_category }}</strong>.</p>
+    {% endif %}
+    <p class="rb-hint">
+      Portfolio total stays at {{ total_before|currency:0 }} {{ currency_label }}.
     </p>
   {% else %}
     <p style="font-size: 1.1em;">
@@ -301,7 +379,7 @@
     {% endfor %}
   </tbody>
 </table>
-<p class="rb-hint">* This item sits inside a group you're targeting, so selling it works against that target — the amounts above already account for it.</p>
+{% if plan_mode != 'transform' %}<p class="rb-hint">* This item sits inside a group you're targeting, so selling it works against that target — the amounts above already account for it.</p>{% endif %}
 {% endif %}
 
 <h3>Buy</h3>
@@ -326,7 +404,10 @@
       <td class="rb-num rb-buy">{{ t.buy_value|currency:0 }}</td>
       <td>
         {% if t.over_target %}
-          {% if plan_mode == 'fresh_money' %}
+          {% if plan_mode == 'transform' %}
+            <span class="rb-sell">Sell {{ t.sold_value|currency:0 }} to bring it down to
+            {{ t.target_pct|floatformat:"-2" }}% — see Sell above.</span>
+          {% elif plan_mode == 'fresh_money' %}
             <span class="rb-warn">Nothing to buy — it reaches {{ t.target_pct|floatformat:"-2" }}%
             by being diluted as the total grows.</span>
           {% else %}
@@ -357,25 +438,60 @@
     {% endfor %}
     {% if has_spare %}
     <tr>
-      <td><em>Anything you didn't target</em></td>
+      <td>{{ spare_category }} <span class="rb-hint">(leftover)</span></td>
       <td class="rb-num">—</td>
       <td class="rb-num">—</td>
       <td class="rb-num">—</td>
       <td class="rb-num rb-buy">{{ spare_money|currency:0 }}</td>
-      <td class="rb-hint">
-        Park it in cash, or anywhere you left blank. Its only job is to make the
-        percentages above land.
-      </td>
+      <td class="rb-hint">{% if plan_mode == 'transform' %}What the sells raised beyond your targets{% else %}New money not needed by a target{% endif %}, kept as cash.</td>
     </tr>
-    {% endif %}
+{% endif %}
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="4">{% if has_spare %}Total to add{% else %}Total to buy{% endif %}</td>
-      <td class="rb-num">{% if has_spare %}{{ money_needed|currency:0 }}{% else %}{{ total_to_move|currency:0 }}{% endif %}</td>
+      <td colspan="4">{% if has_spare and plan_mode == 'fresh_money' %}Total to add{% else %}Total to buy{% endif %}</td>
+      <td class="rb-num">{% if plan_mode == 'transform' %}{{ total_sold|currency:0 }}{% elif has_spare %}{{ money_needed|currency:0 }}{% else %}{{ total_to_move|currency:0 }}{% endif %}</td>
       <td>{{ currency_label }}</td>
     </tr>
   </tfoot>
 </table>
+
+{% for tbl in after_tables %}
+<h3>{{ tbl.title }}</h3>
+<p class="rb-hint">{{ tbl.hint }}</p>
+<table class="rb-table">
+  <thead>
+    <tr>
+      <th>Category</th>
+      <th class="rb-num">Now %</th>
+      <th class="rb-num">After %</th>
+      <th class="rb-num">Change</th>
+      <th class="rb-num">Value now</th>
+      <th class="rb-num">Value after</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in tbl.rows %}
+    <tr>
+      <td>{% if r.targeted %}<strong>{{ r.label }}</strong>{% else %}{{ r.label }}{% endif %}</td>
+      <td class="rb-num">{{ r.before_pct }}%</td>
+      <td class="rb-num"><strong>{{ r.after_pct }}%</strong></td>
+      <td class="rb-num {% if r.delta_pct > 0.005 %}rb-buy{% elif r.delta_pct < -0.005 %}rb-sell{% endif %}">{% if r.delta_pct > 0 %}+{% endif %}{{ r.delta_pct }}</td>
+      <td class="rb-num">{{ r.before_value|currency:0 }}</td>
+      <td class="rb-num">{{ r.after_value|currency:0 }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td>Total</td><td class="rb-num">100%</td><td class="rb-num">100%</td><td></td>
+      <td class="rb-num">{{ tbl.total_before|currency:0 }}</td>
+      <td class="rb-num">{{ tbl.total_after|currency:0 }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endfor %}
+<p class="rb-hint">Bold rows are the ones you targeted. A type target counts toward its category here.</p>
 {% endif %}
+</div>
 {% endblock %}

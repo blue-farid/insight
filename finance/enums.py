@@ -15,6 +15,7 @@ class ItemType(models.TextChoices):
     XAUT = "XAUT", "Tether Gold"
     TON = "TON", "Toncoin"
     SILVER = "Silver", "Silver"
+    COPPER = "Copper", "Copper"
     AYAR_FUND = "AyarFund", "Ayar Fund (عیار)"
     UNKNOWN = "Unknown", "Unknown (manual)"
     CAR = "Car", "Car (manual)"

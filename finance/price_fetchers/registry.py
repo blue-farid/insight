@@ -1,6 +1,9 @@
 from finance.enums import ItemType
 from finance.price_fetchers.base import BasePriceFetcher
-from finance.price_fetchers.charisma import CharismaSilverPriceFetcher
+from finance.price_fetchers.charisma import (
+    CharismaCopperPriceFetcher,
+    CharismaSilverPriceFetcher,
+)
 from finance.price_fetchers.coin_emami import NerkhCoinPriceFetcher
 from finance.price_fetchers.mofid import MofidAyarPriceFetcher
 from finance.price_fetchers.tabdeal import TabdealPriceFetcher
@@ -17,8 +20,9 @@ _REGISTRY: dict[ItemType, BasePriceFetcher] = {
     ItemType.BTC: TabdealPriceFetcher("BTC"),
     ItemType.USDT: TabdealPriceFetcher("USDT"),
     ItemType.XAUT: TabdealPriceFetcher("XAUT"),
-    ItemType.TON: TabdealPriceFetcher("TON"),
+    ItemType.TON: TabdealPriceFetcher("GRAM"),  # Toncoin, rebranded to GRAM
     ItemType.SILVER: CharismaSilverPriceFetcher(),
+    ItemType.COPPER: CharismaCopperPriceFetcher(),
     ItemType.AYAR_FUND: MofidAyarPriceFetcher(),
 }
 

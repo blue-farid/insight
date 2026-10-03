@@ -2,37 +2,35 @@
 {% load i18n finance_format %}
 
 {% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}{% endblock %}
 
 {% block content %}
-<h1>{{ title }}</h1>
-<p><a href="{% url 'admin:finance_item_changelist' %}">&larr; Back to Items</a></p>
-<p style="color: #666;">Sum of <code>last_price</code> for the selected items (only your items with a non-zero last_price).</p>
+<div class="fx-page">
+{% include "admin/finance/_back.html" %}
+<p class="fx-lead">Sum of <code>last_price</code> for the selected items (only your items with a non-zero last_price).</p>
 
 {% if not error %}
-<p style="margin: 0.75em 0;">
-  <a href="{% url 'admin:finance_item_update_usdt_price' %}" class="button">Update USDT price</a>
-  {% if usdt_rate %}<span style="margin-left: 0.5em;">1 USDT = {{ usdt_rate|floatformat:0 }} Toman</span><span style="margin-left: 1em;"><a href="{{ toggle_url }}">{{ toggle_label }}</a></span>{% endif %}
-</p>
-<p style="color: #666; font-size: 0.9em;">Showing values in <strong>{{ currency_label }}</strong>.</p>
+{% include "admin/finance/_toolbar.html" with show_update=True %}
 {% endif %}
 
 {% if error %}
-<p style="color: #c00;">{{ error }}</p>
+<div class="fx-alert fx-err">{{ error }}</div>
 {% endif %}
 
 {% if items_display %}
-<p style="margin: 0.75em 0; color: #666; font-size: 0.9em;">
-  Edit <strong>Stock</strong>, <strong>Factor</strong>, or <strong>Value</strong> — they update each other automatically.
-  <button type="button" onclick="resetAll()" style="margin-left: 1em; font-size: 0.9em; cursor: pointer;">Reset all</button>
-</p>
-<table style="border-collapse: collapse; margin-top: 1em;">
+<div class="fx-form-row">
+  <span class="fx-hint">Edit <strong>Stock</strong>, <strong>Factor</strong>, or <strong>Value</strong> — they update each other automatically.</span>
+  <button type="button" class="button" onclick="resetAll()">Reset all</button>
+</div>
+<div class="fx-table-wrap">
+<table class="fx-table" id="sum-table">
   <thead>
     <tr>
-      <th style="text-align: left; padding: 8px; border: 1px solid #ddd;">Name</th>
-      <th style="text-align: left; padding: 8px; border: 1px solid #ddd;">Type</th>
-      <th style="text-align: right; padding: 8px; border: 1px solid #ddd;">Stock</th>
-      <th style="text-align: right; padding: 8px; border: 1px solid #ddd;">Factor</th>
-      <th style="text-align: right; padding: 8px; border: 1px solid #ddd;">Value ({{ currency_label }})</th>
+      <th>Name</th>
+      <th>Type</th>
+      <th class="fx-num">Stock</th>
+      <th class="fx-num">Factor</th>
+      <th class="fx-num">Value ({{ currency_label }})</th>
     </tr>
   </thead>
   <tbody>
@@ -43,30 +41,28 @@
       data-full-factor="{{ factor }}"
       data-full-value="{{ display_price }}"
     >
-      <td style="padding: 8px; border: 1px solid #ddd;">{{ item.name }}</td>
-      <td style="padding: 8px; border: 1px solid #ddd;">{{ item.get_type_display }}</td>
-      <td style="text-align: right; padding: 8px; border: 1px solid #ddd;">
-        <input type="number" class="stock-input" value="{{ stock }}" step="any" min="0"
-          style="width: 110px; text-align: right; font-size: 1em; padding: 2px 4px;">
+      <td>{{ item.name }}</td>
+      <td class="fx-muted">{{ item.get_type_display }}</td>
+      <td class="fx-num">
+        <input type="number" class="stock-input" value="{{ stock }}" step="any" min="0" style="width: 110px;">
       </td>
-      <td style="text-align: right; padding: 8px; border: 1px solid #ddd;">
-        <input type="number" class="factor-input" value="{{ factor }}" step="any" min="0"
-          style="width: 110px; text-align: right; font-size: 1em; padding: 2px 4px;">
+      <td class="fx-num">
+        <input type="number" class="factor-input" value="{{ factor }}" step="any" min="0" style="width: 110px;">
       </td>
-      <td style="text-align: right; padding: 8px; border: 1px solid #ddd;">
-        <input type="number" class="val-input" value="{{ display_price }}" step="any" min="0"
-          style="width: 180px; text-align: right; font-size: 1em; padding: 2px 4px;">
+      <td class="fx-num">
+        <input type="number" class="val-input" value="{{ display_price }}" step="any" min="0" style="width: 180px;">
       </td>
     </tr>
     {% endfor %}
   </tbody>
   <tfoot>
-    <tr style="font-weight: bold; background: #f5f5f5;">
-      <td style="padding: 8px; border: 1px solid #ddd;" colspan="4">Total ({{ items_display|length }} item{{ items_display|length|pluralize }})</td>
-      <td style="text-align: right; padding: 8px; border: 1px solid #ddd;" id="sum-total">{{ total_value|currency:4 }}</td>
+    <tr>
+      <td colspan="4">Total ({{ items_display|length }} item{{ items_display|length|pluralize }})</td>
+      <td class="fx-num" id="sum-total">{{ total_value|currency:4 }}</td>
     </tr>
   </tfoot>
 </table>
+</div>
 
 <script>
   function formatNumber(n) {
@@ -81,7 +77,7 @@
     document.getElementById('sum-total').textContent = formatNumber(total);
   }
 
-  document.querySelectorAll('tbody tr').forEach(function (row) {
+  document.querySelectorAll('#sum-table tbody tr').forEach(function (row) {
     const basePrice = parseFloat(row.dataset.basePrice) || 0;
     const stockInput  = row.querySelector('.stock-input');
     const factorInput = row.querySelector('.factor-input');
@@ -110,7 +106,7 @@
   });
 
   function resetAll() {
-    document.querySelectorAll('tbody tr').forEach(function (row) {
+    document.querySelectorAll('#sum-table tbody tr').forEach(function (row) {
       row.querySelector('.stock-input').value  = row.dataset.fullStock;
       row.querySelector('.factor-input').value = row.dataset.fullFactor;
       row.querySelector('.val-input').value    = row.dataset.fullValue;
@@ -120,6 +116,7 @@
 </script>
 
 {% elif not error %}
-<p style="color: #666;">No items with a non-zero last_price in your selection.</p>
+<div class="fx-empty">No items with a non-zero last_price in your selection.</div>
 {% endif %}
+</div>
 {% endblock %}

@@ -20,6 +20,12 @@ Two funding modes:
   target group, selling it shrinks that group too, so the amount to move is:
 
       X = needed / (1 - source_value_inside_targets / source_value)
+
+* ``transform`` -- no sources selected, but the "transform" option is on. The
+  total stays the same and the targets themselves decide what gets sold: every
+  targeted group above its target is sold down to it, and the proceeds buy the
+  targeted groups below theirs. If the sells raise more than the buys need, the
+  rest goes into ``spare_category`` (Cash); if less, the buys are scaled down pro rata.
 """
 
 from __future__ import annotations
@@ -61,8 +67,20 @@ class SourcePlan:
 
 
 @dataclass
+class AfterRow:
+    """One category's value and share before and after the plan is carried out."""
+
+    label: str
+    before_value: float
+    after_value: float
+    before_pct: float
+    after_pct: float
+    targeted: bool = False
+
+
+@dataclass
 class RebalancePlan:
-    mode: str  # "fresh_money" or "sell_sources"
+    mode: str  # "fresh_money", "sell_sources" or "transform"
     total_before: float = 0.0
     total_after: float = 0.0
     targets: list = field(default_factory=list)
@@ -71,6 +89,7 @@ class RebalancePlan:
     total_to_move: float = 0.0  # total value bought (both modes)
     spare_money: float = 0.0  # money that goes into untargeted ("don't care") groups
     shortfall: float = 0.0  # sources not worth enough to fund the plan
+    after: list = field(default_factory=list)  # [AfterRow] -- the split once the plan is done
     errors: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
 
@@ -99,6 +118,12 @@ def _unit_price_from_items(items):
     return total_value / total_stock
 
 
+def _free_value(item):
+    """Sellable value of an item: last_price minus whatever part is blocked."""
+    fraction = getattr(item, "free_fraction", 1.0)
+    return float(item.last_price or 0) * fraction
+
+
 def build_rebalance_plan(
     items,
     targets,
@@ -106,6 +131,8 @@ def build_rebalance_plan(
     type_to_category,
     category_types,
     type_label,
+    transform=False,
+    spare_category=None,
 ):
     """
     Build a :class:`RebalancePlan`.
@@ -116,6 +143,9 @@ def build_rebalance_plan(
     ``type_to_category`` -- {type_value: category_label}
     ``category_types``   -- {category_label: [type_value, ...]}
     ``type_label``       -- callable(type_value) -> human label
+    ``transform``        -- with no sources, sell over-target groups to fund
+                            under-target ones instead of adding new money.
+    ``spare_category``   -- category that receives transform's leftover proceeds.
     """
     items = [i for i in items if i.last_price]
     items_by_type = {}
@@ -127,7 +157,12 @@ def build_rebalance_plan(
     }
     total = sum(value_by_type.values())
 
-    mode = "sell_sources" if source_items else "fresh_money"
+    if source_items:
+        mode = "sell_sources"
+    elif transform:
+        mode = "transform"
+    else:
+        mode = "fresh_money"
     plan = RebalancePlan(mode=mode, total_before=total, total_after=total)
 
     if total <= 0:
@@ -244,14 +279,86 @@ def build_rebalance_plan(
         plan.money_needed = new_total - total
         plan.total_to_move = sum(g.buy_value for g in groups)
 
+    # ---- mode: transform (targets decide what is sold) ------------------
+    elif mode == "transform":
+        for g in groups:
+            g.target_value = g.target_pct / 100.0 * total
+        excess = {g.key: max(g.current_value - g.target_value, 0.0) for g in groups}
+        # A group can only be sold down as far as its unblocked value allows.
+        for g in groups:
+            if excess[g.key] <= 0.005:
+                continue
+            free = sum(_free_value(i) for t in g.types for i in items_by_type.get(t, []))
+            if free < excess[g.key] - 0.005:
+                plan.warnings.append(
+                    f"“{g.label}” can only be sold down by {free:,.0f} — the rest is blocked — "
+                    f"so it stays above its {g.target_pct:g}% target."
+                )
+                excess[g.key] = free
+        deficit = {g.key: max(g.target_value - g.current_value, 0.0) for g in groups}
+        sell_total = sum(excess.values())
+        buy_total = sum(deficit.values())
+
+        if buy_total <= 0.005:
+            plan.errors.append(
+                "Every target is already met or exceeded — nothing to buy."
+            )
+            return plan
+        if sell_total <= 0.005:
+            plan.errors.append(
+                "Transform sells only targeted groups that are above their target, and none "
+                "are. Give a lower target to something you want to sell from, tick items as "
+                "sources, or turn transform off to use new money."
+            )
+            return plan
+
+        buy_scale = min(sell_total / buy_total, 1.0)
+        if buy_scale < 0.9999:
+            plan.shortfall = buy_total - sell_total
+            plan.warnings.append(
+                f"Selling the over-target groups down raises {sell_total:,.0f}, but reaching "
+                f"every under-target group needs {buy_total:,.0f}. The buys below are scaled "
+                f"down to {buy_scale * 100:.0f}% of what each needs."
+            )
+
+        for g in groups:
+            if excess[g.key] > 0.005:
+                g.over_target = True
+                g.sold_from_group = excess[g.key]
+                g_items = [
+                    i for t in g.types for i in items_by_type.get(t, []) if _free_value(i) > 0
+                ]
+                g_total = sum(_free_value(i) for i in g_items)
+                for item in g_items:
+                    value = float(item.last_price)
+                    sell = excess[g.key] * _free_value(item) / g_total
+                    unit = _unit_price_from_items([item])
+                    plan.sources.append(
+                        SourcePlan(
+                            item=item,
+                            current_value=value,
+                            sell_value=sell,
+                            unit_price=unit,
+                            sell_units=(sell / unit) if unit else None,
+                            remaining_value=value - sell,
+                            inside_target=False,
+                        )
+                    )
+            g.buy_value = deficit[g.key] * buy_scale
+
+        plan.total_to_move = sum(g.buy_value for g in groups)
+        plan.spare_money = max(sell_total - plan.total_to_move, 0.0)
+
     # ---- mode: sell selected sources -------------------------------------
     else:
-        sources = [i for i in source_items if i.last_price]
-        source_values = {i.pk: float(i.last_price) for i in sources}
+        # Only the unblocked part of a source can be sold.
+        sources = [i for i in source_items if _free_value(i) > 0]
+        source_values = {i.pk: _free_value(i) for i in sources}
         sources_total = sum(source_values.values())
         if sources_total <= 0:
             plan.errors.append(
-                "The items you selected as the source have no value to sell."
+                "The items you selected as the source have no sellable value "
+                "(nothing, or all of it is blocked)."
             )
             return plan
 
@@ -320,11 +427,11 @@ def build_rebalance_plan(
             plan.sources.append(
                 SourcePlan(
                     item=item,
-                    current_value=value,
+                    current_value=float(item.last_price),
                     sell_value=sell,
                     unit_price=unit,
                     sell_units=(sell / unit) if unit else None,
-                    remaining_value=value - sell,
+                    remaining_value=float(item.last_price) - sell,
                     inside_target=item.type in targeted_types,
                 )
             )
@@ -362,4 +469,59 @@ def build_rebalance_plan(
             g.candidates.sort(key=lambda c: -c["unit_price"])
 
     plan.targets = groups
+    plan.after = _after_split(
+        plan, value_by_type, items_by_type, category_types, type_to_category, type_label,
+        spare_category,
+    )
     return plan
+
+
+def _after_split(
+    plan, value_by_type, items_by_type, category_types, type_to_category, type_label,
+    spare_category=None,
+):
+    """
+    Every category's share before and after the plan, so the result can be read
+    as a whole portfolio rather than just the targeted rows. Sells come off the
+    sold item's category; a buy lands in its target's category. Leftover money goes
+    into spare_category (Cash).
+    """
+    after_by_type = dict(value_by_type)
+    for s in plan.sources:
+        after_by_type[s.item.type] = after_by_type.get(s.item.type, 0.0) - s.sell_value
+
+    def cat_of(t):
+        return type_to_category.get(t) or type_label(t)
+
+    before_cat, after_cat, targeted = {}, {}, set()
+    for t, v in value_by_type.items():
+        before_cat[cat_of(t)] = before_cat.get(cat_of(t), 0.0) + v
+    for t, v in after_by_type.items():
+        after_cat[cat_of(t)] = after_cat.get(cat_of(t), 0.0) + v
+    for g in plan.targets:
+        cat = g.key if g.basis == "category" else cat_of(g.key)
+        after_cat[cat] = after_cat.get(cat, 0.0) + g.buy_value
+        before_cat.setdefault(cat, 0.0)
+        targeted.add(cat)
+    # Leftover money (transform's extra proceeds, fresh_money's spare) sits in cash.
+    spare_home = spare_category
+    if spare_home and plan.spare_money > 0.005:
+        after_cat[spare_home] = after_cat.get(spare_home, 0.0) + plan.spare_money
+
+    order = [c for c in category_types if c in before_cat or c in after_cat]
+    order += sorted(c for c in set(before_cat) | set(after_cat) if c not in order)
+
+    tb = plan.total_before or 1.0
+    ta = plan.total_after or 1.0
+    rows = []
+    for c in order:
+        b, a = before_cat.get(c, 0.0), max(after_cat.get(c, 0.0), 0.0)
+        if b <= 0.005 and a <= 0.005:
+            continue
+        rows.append(AfterRow(c, b, a, b / tb * 100, a / ta * 100, c in targeted))
+    if plan.spare_money > 0.005 and not spare_home:
+        rows.append(AfterRow(
+            "Spare money (for untargeted groups)", 0.0, plan.spare_money, 0.0,
+            plan.spare_money / ta * 100,
+        ))
+    return rows

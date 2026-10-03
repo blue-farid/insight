@@ -10,6 +10,14 @@ class Item(models.Model):
     last_price = models.DecimalField(max_digits=18, decimal_places=4, default=0, null=True, blank=True)
     factor = models.DecimalField(max_digits=18, decimal_places=10, default=1)
     stock = models.IntegerField(default=1, help_text="Count you have; final value = price × factor × stock")
+    # Part of the holding that is locked and can't be sold (e.g. 100 of your USDT held
+    # by an exchange). Either axis can be blocked; the free part is
+    # (factor - blocked_factor) × (stock - blocked_stock).
+    blocked_factor = models.DecimalField(
+        max_digits=18, decimal_places=10, default=0,
+        help_text="How much of the factor is blocked (e.g. 100 when factor is your USDT amount)",
+    )
+    blocked_stock = models.IntegerField(default=0, help_text="How many of the stock are blocked")
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -25,6 +33,32 @@ class Item(models.Model):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        errors = {}
+        if self.blocked_factor is not None and not 0 <= self.blocked_factor <= (self.factor or 0):
+            errors["blocked_factor"] = "Must be between 0 and the factor."
+        if self.blocked_stock is not None and not 0 <= self.blocked_stock <= (self.stock or 0):
+            errors["blocked_stock"] = "Must be between 0 and the stock."
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def free_fraction(self):
+        """Share of the item's value that is not blocked, 0..1."""
+        factor = float(self.factor or 0)
+        stock = float(self.stock or 0)
+        if factor <= 0 or stock <= 0:
+            return 1.0
+        free = (factor - float(self.blocked_factor or 0)) * (stock - float(self.blocked_stock or 0))
+        return min(max(free / (factor * stock), 0.0), 1.0)
+
+    @property
+    def blocked_value(self):
+        """Toman value of the blocked part, derived from last_price."""
+        return float(self.last_price or 0) * (1.0 - self.free_fraction)
 
 
 class UsdtTomanRate(models.Model):
@@ -75,3 +109,50 @@ class PriceHistory(models.Model):
 
     def __str__(self):
         return f"{self.item.name} @ {self.date}: {self.price}"
+
+
+class TotalSnapshot(models.Model):
+    """
+    The whole portfolio's value at one moment, saved by hand ("Save total"): the sum of
+    every item's last_price in Toman, plus the USDT rate at that moment and the total in
+    USDT at that rate. One row per save; never updated.
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="total_snapshots",
+    )
+    total_toman = models.DecimalField(max_digits=24, decimal_places=4)
+    usdt_rate = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    total_usdt = models.DecimalField(max_digits=24, decimal_places=4, null=True, blank=True)
+    # Per-item breakdown at save time, so two snapshots can be compared:
+    # [{"id", "name", "type", "factor", "stock", "value", "value_usdt"}]: value in Toman,
+    # value_usdt at that moment's rate (None if no rate yet).
+    # Empty for snapshots saved before this was added.
+    items = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "finance_total_snapshot"
+        ordering = ["-created_at"]
+        verbose_name = "Total snapshot"
+        verbose_name_plural = "Total snapshots"
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M}: {self.total_toman} Toman"
+
+
+class SavedPlan(models.Model):
+    """A rebalance plan saved by name. The plan is its query string, re-run on open."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_plans",
+    )
+    name = models.CharField(max_length=255)
+    query = models.TextField(help_text="Rebalance planner query string")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "finance_saved_plan"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name

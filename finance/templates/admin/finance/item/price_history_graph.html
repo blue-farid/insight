@@ -2,22 +2,29 @@
 {% load i18n %}
 
 {% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}{% endblock %}
 
 {% block content %}
-<h1>{{ title }}</h1>
-<p><a href="{% url 'admin:finance_item_changelist' %}">&larr; Back to Items</a></p>
-<p style="color: #666;">Value (last_price) of each item over time. One point per item per day. Use the button below to save current prices without fetching, or run <strong>Test prices</strong> to fetch and update.</p>
-<p style="margin: 0.75em 0;">
-  <a href="{% url 'admin:finance_item_update_usdt_price' %}" class="button">Update USDT price</a>
-  {% if usdt_rate %}<span style="margin-left: 0.5em;">1 USDT = {{ usdt_rate|floatformat:0 }} Toman</span><span style="margin-left: 1em;"><a href="{{ toggle_url }}">{{ toggle_label }}</a></span>{% endif %}
-</p>
-<p style="color: #666; font-size: 0.9em;">Showing values in <strong>{{ currency_label }}</strong>.</p>
-<form method="get" action="{% url 'admin:finance_item_save_current_prices' %}" style="margin-bottom: 1em;">
-  <button type="submit" class="button">Save current prices to history</button>
-</form>
+<div class="fx-page">
+{% include "admin/finance/_back.html" %}
+<p class="fx-lead">Value (last_price) of each item over time. One point per item per day. Use the button below to save current prices without fetching, or run <strong>Update all prices</strong> to fetch and update.</p>
 
-<div style="max-width: 960px; margin: 1.5em 0;">
-  <canvas id="priceHistoryChart" width="960" height="450"></canvas>
+<div class="fx-toolbar">
+  <a href="{% url 'admin:finance_item_update_usdt_price' %}?next={{ request.get_full_path|urlencode }}" class="button" role="button">↻ Update USDT price</a>
+  <form method="get" action="{% url 'admin:finance_item_save_current_prices' %}" style="margin: 0;">
+    <button type="submit" class="button">Save current prices to history</button>
+  </form>
+  {% if usdt_rate %}<span class="fx-chip">1 USDT = <strong>{{ usdt_rate|floatformat:0 }}</strong> Toman</span>{% endif %}
+  <span class="fx-chip">Showing in <strong>{{ currency_label }}</strong></span>
+  <span class="fx-spacer"></span>
+  {% if usdt_rate %}<a class="fx-toggle" href="{{ toggle_url }}">⇄ {{ toggle_label }}</a>{% endif %}
+</div>
+
+<div class="fx-card">
+  <div class="fx-chart fx-chart-line">
+    <canvas id="priceHistoryChart"></canvas>
+  </div>
+</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -26,9 +33,17 @@
   var labels = {{ labels_json|safe }};
   var datasets = {{ datasets_json|safe }};
   if (!labels.length) {
-    document.getElementById('priceHistoryChart').parentNode.innerHTML = '<p style="color:#666;">No price history yet. Use <strong>Save current prices to history</strong> above, or run <a href="{% url "admin:finance_item_testprices" %}">Test prices</a> to fetch and record.</p>';
+    var box = document.getElementById('priceHistoryChart').parentNode;
+    box.classList.remove('fx-chart-line');
+    box.innerHTML = '<div class="fx-empty">No price history yet. Use <strong>Save current prices to history</strong> above, or run <a href="{% url "admin:finance_item_testprices" %}">Update all prices</a> to fetch and record.</div>';
     return;
   }
+  fxChartTheme();
+  datasets.forEach(function (d) {
+    if (d.pointRadius === undefined) d.pointRadius = 2;
+    if (d.pointHoverRadius === undefined) d.pointHoverRadius = 5;
+    if (d.borderWidth === undefined) d.borderWidth = 2;
+  });
   new Chart(document.getElementById('priceHistoryChart'), {
     type: 'line',
     data: {
@@ -37,21 +52,28 @@
     },
     options: {
       responsive: true,
-      maintainAspectRatio: true,
+      maintainAspectRatio: false,
       interaction: {
         mode: 'index',
         intersect: false
       },
       plugins: {
-        legend: { display: true, position: 'top' }
+        legend: { display: true, position: 'top', labels: { usePointStyle: true, boxWidth: 8 } },
+        tooltip: {
+          callbacks: {
+            label: function (c) { return ' ' + c.dataset.label + ': ' + Number(c.parsed.y).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+          }
+        }
       },
       scales: {
         x: {
-          title: { display: true, text: 'Date' }
+          title: { display: true, text: 'Date' },
+          grid: { display: false }
         },
         y: {
           beginAtZero: true,
-          title: { display: true, text: 'Value ({{ currency_label }})' }
+          title: { display: true, text: 'Value ({{ currency_label }})' },
+          ticks: { callback: function (v) { return Number(v).toLocaleString('en-US'); } }
         }
       }
     }

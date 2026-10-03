@@ -1,0 +1,53 @@
+{% extends "admin/change_form.html" %}
+
+{% block admin_change_form_document_ready %}
+{{ block.super }}
+<style>
+  .item-calc {
+    display: inline-flex; align-items: stretch; margin-left: 10px; vertical-align: middle;
+    border: 1px solid var(--hairline-color, rgba(128, 128, 128, 0.35)); border-radius: 6px; overflow: hidden;
+  }
+  .item-calc input { width: 8em; border: 0 !important; border-radius: 0 !important; }
+  .item-calc button {
+    min-width: 32px; padding: 0 10px; cursor: pointer; font-size: 1.05em; font-weight: 600;
+    border: 0; border-left: 1px solid var(--hairline-color, rgba(128, 128, 128, 0.35));
+    background: var(--darkened-bg, rgba(128, 128, 128, 0.1)); color: var(--body-fg, inherit);
+  }
+  .item-calc button:hover { background: var(--selected-bg, rgba(128, 128, 128, 0.2)); }
+</style>
+<script>
+  // Small calculator next to Stock and Factor: type an amount, then + adds it to
+  // the field and − subtracts it. Only changes the input; nothing saves until Save.
+  (function () {
+    ['factor', 'stock', 'blocked_factor', 'blocked_stock'].forEach(function (name) {
+      var field = document.getElementById('id_' + name);
+      if (!field) return;
+      var integer = name.indexOf('stock') !== -1;
+      var box = document.createElement('span');
+      box.className = 'item-calc';
+      var amount = document.createElement('input');
+      amount.type = 'number';
+      amount.step = integer ? '1' : 'any';
+      amount.placeholder = 'amount';
+      box.appendChild(amount);
+      [['+', 1], ['−', -1]].forEach(function (op) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = op[0];
+        btn.title = op[1] > 0 ? 'Add to ' + name : 'Subtract from ' + name;
+        btn.addEventListener('click', function () {
+          var a = parseFloat(amount.value);
+          if (isNaN(a)) { amount.focus(); return; }
+          var cur = parseFloat(field.value) || 0;
+          var next = cur + op[1] * a;
+          field.value = integer ? String(Math.round(next)) : String(parseFloat(next.toFixed(10)));
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+          amount.value = '';
+        });
+        box.appendChild(btn);
+      });
+      field.insertAdjacentElement('afterend', box);
+    });
+  })();
+</script>
+{% endblock %}

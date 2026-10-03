@@ -32,8 +32,7 @@ class NerkhCoinPriceFetcher(BasePriceFetcher):
         except ValueError as e:
             logger.warning("NerkhCoin %s invalid JSON: %s", self._price_key, e)
             return None
-        prices = (data or {}).get("data", {}).get("prices", {})
-        current = prices.get(self._price_key, {}).get("current")
+        current = _find_current(data or {}, self._price_key)
         if current is None:
             logger.warning("NerkhCoin %s.current not found in response", self._price_key)
             return None
@@ -42,3 +41,18 @@ class NerkhCoinPriceFetcher(BasePriceFetcher):
         except Exception as e:
             logger.warning("NerkhCoin %s invalid current value %r: %s", self._price_key, current, e)
             return None
+
+
+def _find_current(data: dict, price_key: str):
+    """Look up `price_key`'s current price in either response shape.
+
+    Old: {"data": {"prices": {KEY: {...}}}}. New: grouped at the top level,
+    e.g. {"gold": {"GOLD18K": {...}}, "coin": {"SEKE_EMAMI": {...}}, ...}.
+    """
+    groups = [(data.get("data") or {}).get("prices") or {}]
+    groups += [v for k, v in data.items() if k != "sparklines" and isinstance(v, dict)]
+    for group in groups:
+        entry = group.get(price_key)
+        if isinstance(entry, dict) and entry.get("current") is not None:
+            return entry["current"]
+    return None

@@ -1,0 +1,6 @@
+{# Saves the portfolio total (Toman + USDT at the current rate) and comes back here. #}
+<form method="post" action="{% url 'admin:finance_item_save_total' %}" style="display: inline; margin: 0;">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button type="submit" class="button" title="Store today's total value, in Toman and in USDT at the current rate">💾 Save total</button>
+</form>

@@ -48,6 +48,8 @@ def export_items_json(queryset, include_price_history=True, include_usdt_rates=F
                 "last_price": _decimal_str(obj.last_price),
                 "factor": _decimal_str(obj.factor),
                 "stock": obj.stock,
+                "blocked_factor": _decimal_str(obj.blocked_factor),
+                "blocked_stock": obj.blocked_stock,
                 "type": obj.type,
             }
             for obj in items
@@ -119,6 +121,9 @@ def import_items_json(user, data, import_price_history=True, import_usdt_rates=F
             last_price=_parse_decimal(row.get("last_price")),
             factor=_parse_decimal(row.get("factor")) or Decimal("1"),
             stock=row.get("stock") if row.get("stock") is not None else 1,
+            # Absent in older exports -> nothing blocked.
+            blocked_factor=_parse_decimal(row.get("blocked_factor")) or Decimal("0"),
+            blocked_stock=row.get("blocked_stock") or 0,
             type=item_type,
         )
         item.save()
