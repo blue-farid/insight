@@ -22,7 +22,7 @@
     border-radius: var(--fx-radius); padding: 1em 1.25em; margin: 1em 0 1.5em; background: var(--fx-soft); }
   .rb-panel p:first-child { margin-top: 0; }
   .rb-panel p:last-child { margin-bottom: 0; }
-  .rb-cols { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); align-items: start; }
+  .rb-cols { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-items: start; }
   .rb-cols > div { border: 1px solid var(--fx-border); border-radius: var(--fx-radius);
     background: var(--fx-card-bg); box-shadow: var(--fx-shadow); padding: 14px 16px; min-width: 0; overflow-x: auto; }
   .rb-cols h2 { margin: 0 0 0.4em; font-size: 1.05em; }
@@ -52,6 +52,11 @@
   .rb-page hr { border: 0; border-top: 1px solid var(--fx-border); margin: 2em 0 1em; }
   .rb-page h3 { margin: 1.6em 0 0.4em; }
   .rb-page .rb-table + .rb-hint, .rb-page .rb-table ~ p.rb-hint { margin-top: 0.6em; }
+  @media (max-width: 767px) {
+    .rb-cols > div { padding: 10px; }
+    .rb-table th, .rb-table td { padding: 7px 6px; }
+    .rb-pct { width: 64px; }
+  }
 </style>
 
 <div class="fx-page rb-page">

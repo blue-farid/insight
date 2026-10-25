@@ -10,10 +10,17 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Set by the packaged app (insightapp/) to a writable per-user folder; the db lives there.
+DATA_DIR = Path(os.environ.get('INSIGHT_DATA_DIR', BASE_DIR))
+
+# Packaged app only: log every request in as the single local user (no login page).
+AUTO_LOGIN = os.environ.get('INSIGHT_AUTO_LOGIN') == '1'
 
 
 # Quick-start development settings - unsuitable for production
@@ -23,7 +30,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-(grb%-7^gk0hgbl4orr^2!6ulo=$t$5ux514w^yji@8ui4m%i@'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('INSIGHT_DEBUG', '1') == '1'
 
 ALLOWED_HOSTS = ['*']
 
@@ -53,6 +60,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'insight.middleware.AutoLoginMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -84,7 +92,7 @@ WSGI_APPLICATION = 'insight.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
     }
 }
 

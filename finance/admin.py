@@ -88,6 +88,8 @@ def export_json_options_view(request):
         usdt_rates = "1" if request.POST.get("include_usdt_rates") == "1" else "0"
         ids_param = request.POST.get("ids", "").strip()
         q = urlencode({"history": history, "usdt_rates": usdt_rates, **({"ids": ids_param} if ids_param else {})})
+        if request.POST.get("as_text") == "1":
+            q += "&as_text=1"
         return redirect(reverse("admin:finance_item_export_json") + "?" + q)
     context = {"title": "Export as JSON", "opts": Item._meta}
     return render(request, "admin/finance/item/export_json_options.html", context)
@@ -109,6 +111,10 @@ def export_json_view(request):
             base_qs = Item.objects.none()
 
     payload = export_items_json(base_qs, include_price_history=include_history, include_usdt_rates=include_rates)
+    if request.GET.get("as_text") == "1":
+        # For the mobile app, whose WebView can't save downloads: show it to copy instead.
+        context = {"title": "Export as JSON", "opts": Item._meta, "json_text": json.dumps(payload, ensure_ascii=False)}
+        return render(request, "admin/finance/item/export_json_text.html", context)
     response = HttpResponse(
         json.dumps(payload, indent=2, ensure_ascii=False),
         content_type="application/json",
@@ -128,13 +134,15 @@ def import_json_view(request):
         return render(request, "admin/finance/item/import_json.html", context)
 
     file = request.FILES.get("json_file")
-    if not file:
-        messages.error(request, "Please choose a JSON file to import.")
+    # Pasted text is the fallback for the mobile app, whose WebView can't pick files.
+    text = request.POST.get("json_text", "").strip()
+    if not file and not text:
+        messages.error(request, "Please choose a JSON file or paste its contents.")
         context = {"title": "Import from JSON", "opts": Item._meta}
         return render(request, "admin/finance/item/import_json.html", context)
 
     try:
-        data = json.load(file)
+        data = json.load(file) if file else json.loads(text)
     except json.JSONDecodeError as e:
         messages.error(request, f"Invalid JSON: {e}")
         context = {"title": "Import from JSON", "opts": Item._meta}
@@ -215,70 +223,120 @@ def _category_breakdown_no_car(type_sums, to_display):
     return rows
 
 
+def _breakdown_rows(sums, to_display, order=None):
+    """``[{label, value, percentage}]`` for ``{label: toman}``, zero rows dropped.
+
+    ``order`` lists labels to show first (the rest follow by value); without it rows are
+    sorted by value, largest first.
+    """
+    total = sum(sums.values())
+    labels = sorted((k for k, v in sums.items() if v > 0), key=lambda k: -sums[k])
+    if order:
+        labels = [k for k in order if sums.get(k, 0) > 0] + [k for k in labels if k not in order]
+    return [
+        {
+            "label": label,
+            "value": to_display(sums[label]),
+            "percentage": round(sums[label] / total * 100, 1) if total else 0,
+        }
+        for label in labels
+    ]
+
+
+def _by_category(type_sums):
+    cat_sums = {}
+    for t, v in type_sums.items():
+        cat = TYPE_TO_CATEGORY.get(t) or _type_display_name(t)
+        cat_sums[cat] = cat_sums.get(cat, 0.0) + v
+    return cat_sums
+
+
+def _parse_what_if(request, usdt_rate):
+    """
+    Hypothetical buys with new outside money, from repeated ``wi_type`` / ``wi_amount`` /
+    ``wi_cur`` query params (zipped by position). Returns ``(buys, errors)``; each buy is
+    ``{type, label, amount, currency, toman}``. Rows with no amount are skipped silently.
+    """
+    types = request.GET.getlist("wi_type")
+    amounts = request.GET.getlist("wi_amount")
+    curs = request.GET.getlist("wi_cur")
+    valid_types = {v for v, _ in ItemType.choices}
+    buys, errors = [], []
+    for i, raw in enumerate(amounts):
+        raw = (raw or "").replace(",", "").strip()
+        if not raw:
+            continue
+        t = types[i] if i < len(types) else ""
+        cur = (curs[i] if i < len(curs) else "toman").lower()
+        if t not in valid_types:
+            errors.append(f"Row {i + 1}: pick what to buy.")
+            continue
+        try:
+            amount = Decimal(raw)
+        except InvalidOperation:
+            errors.append(f"Row {i + 1}: “{raw}” is not a number.")
+            continue
+        if amount <= 0:
+            errors.append(f"Row {i + 1}: amount must be positive.")
+            continue
+        if cur == "usdt":
+            if not usdt_rate or usdt_rate <= 0:
+                errors.append(f"Row {i + 1}: no USDT rate stored, can't convert from USDT.")
+                continue
+            toman = float(amount) * float(usdt_rate)
+        else:
+            cur = "toman"
+            toman = float(amount)
+        buys.append({
+            "type": t, "label": _type_display_name(t), "amount": amount,
+            "currency": cur, "toman": toman,
+        })
+    return buys, errors
+
+
 @staff_member_required
 def sum_last_prices_view(request):
-    """Admin view: sum all last_price values for current user's items (no fetching)."""
+    """
+    Admin view: sum all last_price values for current user's items (no fetching).
+
+    With ``wi_*`` params it is a what-if: the given buys are new outside money added on top
+    of the portfolio, in memory only. Charts show the result; the comparison table shows
+    each category before and after.
+    """
     cc = _currency_context(request)
     to_display = cc["to_display"]
 
-    items = Item.objects.filter(user=request.user).exclude(last_price__isnull=True).exclude(last_price=0)
-    total = sum(item.last_price for item in items)
-
-    # Per-type breakdown for pie chart (value and percentage)
-    type_totals = (
-        Item.objects.filter(user=request.user)
-        .exclude(last_price__isnull=True)
-        .exclude(last_price=0)
-        .values("type")
-        .annotate(type_sum=Sum("last_price"))
-        .order_by("-type_sum")
+    items = list(
+        Item.objects.filter(user=request.user).exclude(last_price__isnull=True).exclude(last_price=0)
     )
-    type_breakdown = []
-    for row in type_totals:
-        type_sum = float(row["type_sum"])
-        pct = (type_sum / float(total) * 100) if total else 0
-        type_breakdown.append({
-            "label": _type_display_name(row["type"]),
-            "value": to_display(type_sum),
-            "percentage": round(pct, 1),
-        })
-
-    # Category breakdown for the second pie chart
-    category_sums = {}
-    for row in type_totals:
-        cat = TYPE_TO_CATEGORY.get(row["type"]) or _type_display_name(row["type"])
-        category_sums[cat] = category_sums.get(cat, 0) + float(row["type_sum"])
-    category_order = CATEGORY_ORDER
-    category_breakdown = []
-    for cat in category_order:
-        if cat in category_sums and category_sums[cat] > 0:
-            s = category_sums[cat]
-            pct = (s / float(total) * 100) if total else 0
-            category_breakdown.append({
-                "label": cat,
-                "value": to_display(s),
-                "percentage": round(pct, 1),
-            })
-    # Include any category not in order (e.g. if TYPE_TO_CATEGORY missed one)
-    for cat, s in category_sums.items():
-        if cat not in category_order or s == 0:
-            continue
-        if not any(b["label"] == cat for b in category_breakdown):
-            pct = (s / float(total) * 100) if total else 0
-            category_breakdown.append({"label": cat, "value": to_display(s), "percentage": round(pct, 1)})
-
-    # Category breakdown excluding Car, once on full values and once with blocked parts
-    # removed, so the last chart shows only what's actually free.
-    all_items = list(items)
-    full_sums, free_sums = {}, {}
-    for item in all_items:
-        full_sums[item.type] = full_sums.get(item.type, 0.0) + float(item.last_price)
+    # {type_value: toman}, once on full values and once with blocked parts removed.
+    before_sums, free_sums = {}, {}
+    for item in items:
+        before_sums[item.type] = before_sums.get(item.type, 0.0) + float(item.last_price)
         free_sums[item.type] = free_sums.get(item.type, 0.0) + (
             float(item.last_price) - item.blocked_value
         )
-    category_breakdown_no_car = _category_breakdown_no_car(full_sums, to_display)
+
+    buys, what_if_errors = _parse_what_if(request, cc["usdt_rate"])
+    type_sums = dict(before_sums)
+    for buy in buys:
+        # New money is never blocked, so it lands in the free sums too.
+        type_sums[buy["type"]] = type_sums.get(buy["type"], 0.0) + buy["toman"]
+        free_sums[buy["type"]] = free_sums.get(buy["type"], 0.0) + buy["toman"]
+    before_total = sum(before_sums.values())
+    total = sum(type_sums.values())
+
+    type_breakdown = [
+        {**row, "label": _type_display_name(row["label"])}
+        for row in _breakdown_rows(type_sums, to_display)
+    ]
+    category_breakdown = _breakdown_rows(_by_category(type_sums), to_display, CATEGORY_ORDER)
+
+    # Category breakdown excluding Car, once on full values and once with blocked parts
+    # removed, so the last chart shows only what's actually free.
+    category_breakdown_no_car = _category_breakdown_no_car(type_sums, to_display)
     category_breakdown_no_car_free = _category_breakdown_no_car(free_sums, to_display)
-    has_blocked = any(i.free_fraction < 1.0 for i in all_items)
+    has_blocked = any(i.free_fraction < 1.0 for i in items)
     no_car_sections = [
         {
             "id": "categoryNoCarPieChart",
@@ -295,11 +353,47 @@ def sum_last_prices_view(request):
             "rows": category_breakdown_no_car_free,
         })
 
+    # Before/after per category, only when there's something to compare.
+    what_if_rows = []
+    if buys:
+        before_cats, after_cats = _by_category(before_sums), _by_category(type_sums)
+        for cat in CATEGORY_ORDER + sorted(c for c in after_cats if c not in CATEGORY_ORDER):
+            b, a = before_cats.get(cat, 0.0), after_cats.get(cat, 0.0)
+            if not (b or a):
+                continue
+            b_pct = b / before_total * 100 if before_total else 0
+            a_pct = a / total * 100 if total else 0
+            what_if_rows.append({
+                "label": cat,
+                "before": to_display(b), "before_pct": round(b_pct, 1),
+                "after": to_display(a), "after_pct": round(a_pct, 1),
+                "delta": to_display(a - b), "delta_pct": round(a_pct - b_pct, 1),
+            })
+
+    # Form rows: the current buys plus one empty row to add another.
+    default_cur = cc["display_currency"]
+    what_if_form = [
+        {"type": b["type"], "amount": b["amount"], "currency": b["currency"]} for b in buys
+    ] + [{"type": "", "amount": "", "currency": default_cur}]
+    keep = request.GET.copy()
+    for k in ("wi_type", "wi_amount", "wi_cur"):
+        keep.pop(k, None)
+    what_if_clear_url = request.path + ("?" + keep.urlencode() if keep else "")
+
     items_display = [(item, to_display(item.last_price)) for item in items]
     context = {
         "title": "Sum last prices",
         "items_display": items_display,
         "total_value": to_display(total),
+        "before_total_value": to_display(before_total),
+        "added_value": to_display(total - before_total),
+        "what_if": bool(buys),
+        "what_if_buys": [{**b, "display": to_display(b["toman"])} for b in buys],
+        "what_if_errors": what_if_errors,
+        "what_if_rows": what_if_rows,
+        "what_if_form": what_if_form,
+        "what_if_clear_url": what_if_clear_url,
+        "item_type_choices": ItemType.choices,
         "type_breakdown": type_breakdown,
         "type_breakdown_json": json.dumps(type_breakdown),
         "category_breakdown": category_breakdown,

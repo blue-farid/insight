@@ -58,7 +58,7 @@
         intersect: false
       },
       plugins: {
-        legend: { display: true, position: 'top', labels: { usePointStyle: true, boxWidth: 8 } },
+        legend: { display: true, position: 'top', labels: { usePointStyle: true, boxWidth: 8, font: { size: window.innerWidth < 768 ? 10 : 12 } } },
         tooltip: {
           callbacks: {
             label: function (c) { return ' ' + c.dataset.label + ': ' + Number(c.parsed.y).toLocaleString('en-US', { maximumFractionDigits: 2 }); }

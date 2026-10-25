@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}{% endblock %}
+
+{% block content %}
+<div class="fx-page">
+  {% include "admin/finance/_back.html" %}
+  <div class="fx-card" style="max-width: 560px;">
+    <p class="fx-lead" style="margin-top: 0;">Copy this and paste it into Import on the other device.</p>
+    <textarea id="json_text" rows="10" style="width: 100%;" readonly>{{ json_text }}</textarea>
+    <div class="fx-actions">
+      <button type="button" class="button default" id="copy-json">Copy</button>
+      <a href="{% url 'admin:finance_item_changelist' %}" class="button" role="button">Done</a>
+    </div>
+  </div>
+</div>
+<script>
+  document.getElementById('copy-json').addEventListener('click', function () {
+    var box = document.getElementById('json_text');
+    var btn = this;
+    box.select();
+    var done = function () { btn.textContent = 'Copied'; };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(box.value).then(done, function () { document.execCommand('copy'); done(); });
+    } else {
+      document.execCommand('copy');
+      done();
+    }
+  });
+</script>
+{% endblock %}

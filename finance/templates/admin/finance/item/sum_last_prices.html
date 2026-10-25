@@ -2,7 +2,11 @@
 {% load i18n finance_format %}
 
 {% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
-{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}
+<style>
+  .wi-card { margin: 0 0 1.25em; }
+  .wi-card summary { cursor: pointer; }
+</style>{% endblock %}
 
 {% block content %}
 <div class="fx-page">
@@ -11,15 +15,93 @@
 
 {% include "admin/finance/_toolbar.html" with show_update=True %}
 
-{% if items_display %}
+<details class="fx-card fx-soft wi-card"{% if what_if or what_if_errors %} open{% endif %}>
+  <summary><strong>What if I buy…</strong> <span class="fx-hint">new money, not in the portfolio yet — nothing is saved</span></summary>
+  <form method="get" style="margin-top: 12px;">
+    {% if display_currency == 'usdt' %}<input type="hidden" name="currency" value="usdt">{% endif %}
+    {% for row in what_if_form %}
+    <div class="fx-form-row">
+      <select name="wi_type">
+        <option value="">— what —</option>
+        {% for value, label in item_type_choices %}
+        <option value="{{ value }}"{% if value == row.type %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" inputmode="decimal" name="wi_amount" value="{{ row.amount }}" placeholder="Amount" style="width: 10em; text-align: right;">
+      <select name="wi_cur">
+        <option value="toman"{% if row.currency == 'toman' %} selected{% endif %}>Toman</option>
+        <option value="usdt"{% if row.currency == 'usdt' %} selected{% endif %}>USDT</option>
+      </select>
+    </div>
+    {% endfor %}
+    <div class="fx-actions">
+      <input type="submit" value="Show result" class="default">
+      {% if what_if %}<a href="{{ what_if_clear_url }}">Clear</a>{% endif %}
+    </div>
+  </form>
+</details>
+
+{% for err in what_if_errors %}<div class="fx-alert fx-err">{{ err }}</div>{% endfor %}
+
+{% if what_if %}
+<div class="fx-alert fx-warn">
+  <strong>What-if:</strong> everything below includes
+  {% for b in what_if_buys %}{{ b.amount|floatformat:"-4g" }} {% if b.currency == 'usdt' %}USDT{% else %}Toman{% endif %} of {{ b.label }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+  Nothing is saved.
+</div>
+{% endif %}
+
+{% if items_display or what_if %}
 <div class="fx-stats">
+  {% if what_if %}
   <div class="fx-stat">
-    <div class="fx-stat-label">Total value</div>
+    <div class="fx-stat-label">Total now</div>
+    <div class="fx-stat-value">{{ before_total_value|currency:0 }} <small>{{ currency_label }}</small></div>
+  </div>
+  <div class="fx-stat">
+    <div class="fx-stat-label">New money</div>
+    <div class="fx-stat-value">+{{ added_value|currency:0 }} <small>{{ currency_label }}</small></div>
+  </div>
+  {% endif %}
+  <div class="fx-stat">
+    <div class="fx-stat-label">{% if what_if %}Total after{% else %}Total value{% endif %}</div>
     <div class="fx-stat-value">{{ total_value|currency:0 }} <small>{{ currency_label }}</small></div>
   </div>
   <div class="fx-stat">
     <div class="fx-stat-label">Items</div>
     <div class="fx-stat-value">{{ items_display|length }}</div>
+  </div>
+</div>
+{% endif %}
+
+{% if what_if_rows %}
+<div class="fx-card">
+  <h2>Before → after, by category</h2>
+  <div class="fx-table-wrap">
+  <table class="fx-table">
+    <thead>
+      <tr>
+        <th>Category</th>
+        <th class="fx-num">Now ({{ currency_label }})</th>
+        <th class="fx-num">Now %</th>
+        <th class="fx-num">After ({{ currency_label }})</th>
+        <th class="fx-num">After %</th>
+        <th class="fx-num">Δ %</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in what_if_rows %}
+      <tr{% if r.delta %} class="fx-group"{% endif %}>
+        <td>{{ r.label }}</td>
+        <td class="fx-num">{{ r.before|currency:0 }}</td>
+        <td class="fx-num">{{ r.before_pct }}%</td>
+        <td class="fx-num">{{ r.after|currency:0 }}</td>
+        <td class="fx-num">{{ r.after_pct }}%</td>
+        <td class="fx-num">{% if r.delta_pct > 0 %}+{% endif %}{{ r.delta_pct }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
   </div>
 </div>
 {% endif %}
@@ -123,6 +205,8 @@
       options: {
         responsive: true,
         maintainAspectRatio: true,
+        // Taller on phones so a long legend under the ring isn't clipped.
+        aspectRatio: window.innerWidth < 768 ? 0.6 : 1,
         cutout: '55%',
         plugins: {
           legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 12 } },
@@ -157,6 +241,12 @@
     <tr>
       <td>{{ item.name }}</td>
       <td class="fx-num">{{ display_price|currency:4 }}</td>
+    </tr>
+    {% endfor %}
+    {% for b in what_if_buys %}
+    <tr class="fx-buy">
+      <td>+ {{ b.label }} <span class="fx-badge">what-if</span></td>
+      <td class="fx-num">{{ b.display|currency:4 }}</td>
     </tr>
     {% endfor %}
   </tbody>

@@ -1,0 +1,38 @@
+# Packaging the tracker as a standalone app (Android now, Windows later) with BeeWare Briefcase.
+# The app runs Django in-process and shows the admin in a WebView — see insightapp/.
+[tool.briefcase]
+project_name = "Insight"
+bundle = "com.insight"
+version = "0.1.0"
+url = "https://example.com/insight"
+author = "Farid Masjedi"
+author_email = "farid.masjedi@nbe-group.com"
+license = "LicenseRef-Proprietary"
+
+[tool.briefcase.app.insightapp]
+formal_name = "Insight"
+description = "Personal finance tracker"
+long_description = "Personal finance tracker"
+sources = ["insightapp", "insight", "finance", "users", "templates"]
+requires = [
+    "Django==6.0.2",
+    "requests>=2.31.0",
+    "django-apscheduler>=0.6.0",
+    "tzdata>=2024.1",
+]
+
+[tool.briefcase.app.insightapp.macOS]
+requires = ["toga-cocoa~=0.5.0", "std-nslog~=1.0.3"]
+
+[tool.briefcase.app.insightapp.windows]
+requires = ["toga-winforms~=0.5.0"]
+
+[tool.briefcase.app.insightapp.android]
+requires = ["toga-android~=0.5.0"]
+base_theme = "Theme.MaterialComponents.Light.DarkActionBar"
+build_gradle_dependencies = [
+    "com.google.android.material:material:1.12.0",
+    "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0",
+]
+# The WebView talks plain http to Django on 127.0.0.1.
+android_manifest_application_attrs_extra_content = 'android:usesCleartextTraffic="true"'

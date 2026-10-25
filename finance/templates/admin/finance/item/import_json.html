@@ -8,12 +8,16 @@
 <div class="fx-page">
   {% include "admin/finance/_back.html" %}
   <div class="fx-card" style="max-width: 560px;">
-    <p class="fx-lead" style="margin-top: 0;">Upload a JSON file exported from this app. New items will be created for your user. Price history and USDT rates are optional.</p>
+    <p class="fx-lead" style="margin-top: 0;">Upload a JSON file exported from this app, or paste its contents. New items will be created for your user. Price history and USDT rates are optional.</p>
     <form method="post" enctype="multipart/form-data" action="{% url 'admin:finance_item_import_json' %}">
       {% csrf_token %}
       <div class="fx-form-row">
         <label for="json_file"><strong>JSON file</strong></label>
-        <input type="file" name="json_file" id="json_file" accept=".json,application/json" required>
+        <input type="file" name="json_file" id="json_file" accept=".json,application/json">
+      </div>
+      <div class="fx-form-row">
+        <label for="json_text"><strong>…or paste the JSON</strong></label>
+        <textarea name="json_text" id="json_text" rows="6" style="width: 100%;"></textarea>
       </div>
       <label class="fx-check">
         <input type="checkbox" name="import_price_history" value="1" checked>

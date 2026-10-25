@@ -6,6 +6,9 @@
   keep working.
 {% endcomment %}
 
+{% block welcome-msg %}{% if not app_mode %}{{ block.super }}{% endif %}{% endblock %}
+{% block userlinks %}{% if app_mode %}{% include "admin/color_theme_toggle.html" %}{% else %}{{ block.super }}{% endif %}{% endblock %}
+
 {% block extrastyle %}{{ block.super }}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -139,6 +142,28 @@
     #header, div.breadcrumbs { padding-left: 16px; padding-right: 16px; }
     #content { padding: 16px; }
     ul.messagelist li { margin: 0 16px 8px; }
+  }
+
+  /* Phones (and the packaged Android app): one compact header row, tighter gutters,
+     nothing wider than the screen. */
+  @media (max-width: 767px) {
+    /* #container lifts these over admin/responsive.css, which loads after this block. */
+    #container #header {
+      flex-direction: row; justify-content: space-between; align-items: center;
+      padding: 8px 12px; gap: 8px;
+    }
+    #site-name a { font-size: 1.05rem; }
+    #container #user-tools { margin: 0; text-align: right; }
+    div.breadcrumbs { padding: 8px 12px; }
+    #content { padding: 12px; }
+    #content h1 { font-size: 1.2rem; margin-bottom: 12px; }
+    ul.messagelist li { margin: 0 12px 8px; }
+    #searchbar { min-width: 0; width: 100%; }
+    #changelist-search > div { display: flex; align-items: center; gap: 6px; }
+    #changelist-filter { margin-left: 0; }
+    /* admin/responsive.css sizes form rows off 100vw, which ignores our card padding. */
+    #container .aligned .form-row > div, #container .aligned .form-row .flex-container { width: 100%; max-width: 100%; box-sizing: border-box; }
+    #container .aligned .form-row textarea, #container .aligned .form-row .vLargeTextField { width: 100%; box-sizing: border-box; }
   }
 </style>
 {% endblock %}

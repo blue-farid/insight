@@ -81,7 +81,7 @@
   }
   .fx-card > h2:first-child, .fx-card > h3:first-child { margin-top: 0; }
   .fx-card.fx-soft { background: var(--fx-soft); box-shadow: none; }
-  .fx-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
+  .fx-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 
   /* Stat tiles */
   .fx-stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 1.25em; }
@@ -163,6 +163,17 @@
   .fx-chart { position: relative; width: 100%; }
   .fx-chart-pie { max-width: 460px; margin: 0 auto; }
   .fx-chart-line { height: 460px; }
+
+  @media (max-width: 767px) {
+    .fx-card { padding: 12px; }
+    .fx-toolbar { padding: 8px 10px; gap: 8px; }
+    .fx-stats { gap: 8px; }
+    .fx-stat { flex-basis: 140px; padding: 10px 12px; }
+    .fx-stat-value { font-size: 1.15em; }
+    .fx-table th, .fx-table td { padding: 7px 8px; }
+    /* Tall enough that a long legend still leaves room for the lines. */
+    .fx-chart-line { height: 560px; }
+  }
 </style>
 <script>
   // Chart.js draws legend and axis text with a hardcoded grey that vanishes in

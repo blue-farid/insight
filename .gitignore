@@ -20,3 +20,8 @@ __pycache__/
 .vscode/
 *.swp
 *.swo
+
+# Briefcase
+/build/
+/dist/
+/logs/

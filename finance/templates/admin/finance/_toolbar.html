@@ -1,7 +1,7 @@
 {# USDT rate + currency toggle. Pass show_update=True to include the refresh button. #}
 <div class="fx-toolbar">
   {% if show_update %}<a href="{% url 'admin:finance_item_update_usdt_price' %}?next={{ request.get_full_path|urlencode }}" class="button" role="button">↻ Update USDT price</a>
-  {% include "admin/finance/_save_total.html" %}{% endif %}
+  {% if not what_if %}{% include "admin/finance/_save_total.html" %}{% endif %}{% endif %}
   {% if usdt_rate %}<span class="fx-chip">1 USDT = <strong>{{ usdt_rate|floatformat:0 }}</strong> Toman</span>{% endif %}
   <span class="fx-chip">Showing in <strong>{{ currency_label }}</strong></span>
   <span class="fx-spacer"></span>
