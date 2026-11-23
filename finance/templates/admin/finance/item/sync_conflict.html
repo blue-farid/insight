@@ -1,0 +1,34 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}{% endblock %}
+
+{% block content %}
+<div class="fx-page">
+  {% include "admin/finance/_back.html" %}
+  <div class="fx-card" style="max-width: 620px;">
+    <p class="fx-lead" style="margin-top: 0;">
+      Both this device and the cloud copy have changes since {% if last_sync %}the last sync ({{ last_sync }}){% else %}this device last synced (it never has){% endif %}.
+      Sync swaps the whole file, so pick the side to keep — the other side's changes are replaced.
+      Tap your choice twice to confirm. Pulling backs up this device's database first.
+    </p>
+    <p>Cloud copy: last pushed from <strong>{{ remote_label }}</strong>.</p>
+    <div class="fx-actions">
+      <form method="post" action="{% url 'admin:finance_item_sync' %}" style="margin: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="force" value="push">
+        <button type="submit" class="button default" data-confirm="Tap again to overwrite the cloud copy">⬆ Keep this device (push)</button>
+      </form>
+      <form method="post" action="{% url 'admin:finance_item_sync' %}" style="margin: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="force" value="pull">
+        <button type="submit" class="button" data-confirm="Tap again to replace this device's data">⬇ Use the cloud copy (pull)</button>
+      </form>
+      <a href="{{ next }}">Cancel</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

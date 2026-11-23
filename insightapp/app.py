@@ -11,7 +11,7 @@ IS_ANDROID = current_platform == "android"
 
 class InsightApp(toga.App):
     def startup(self):
-        self.webview = toga.WebView()
+        self.webview = toga.WebView(on_navigation_starting=self._on_navigation)
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.main_window.content = self.webview
         self.main_window.show()
@@ -33,6 +33,21 @@ class InsightApp(toga.App):
         port = server.start(data_dir)
         self.home_url = f"http://127.0.0.1:{port}/admin/finance/item/"
         self.loop.call_soon_threadsafe(setattr, self.webview, "url", self.home_url)
+
+    def _on_navigation(self, widget, url, **kwargs):
+        """Keep our own pages in the WebView; send any other site to the system browser."""
+        if not url or url.startswith(("http://127.0.0.1", "about:", "data:")):
+            return True
+        if IS_ANDROID:
+            from android.content import Intent
+            from android.net import Uri
+
+            self._impl.native.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        else:
+            import webbrowser
+
+            webbrowser.open(url)
+        return False
 
     async def import_database(self, command, **kwargs):
         from insightapp import android_files

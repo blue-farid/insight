@@ -25,3 +25,10 @@ __pycache__/
 /build/
 /dist/
 /logs/
+
+# Cloud sync (holds the Cloudflare API token) and its pre-pull backups
+/sync.json
+/sync-backups/
+
+# macOS
+.DS_Store

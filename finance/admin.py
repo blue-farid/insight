@@ -15,6 +15,7 @@ from .enums import ItemType
 from .export_import import export_items_json, import_items_json
 from .models import Item, PriceHistory, SavedPlan, TotalSnapshot, UsdtTomanRate
 from .services import get_current_price, get_final_price
+from .services import db_sync
 from .services.rebalance import build_rebalance_plan
 
 
@@ -37,7 +38,7 @@ CATEGORY_GROUPS = {
     "Silver": [ItemType.SILVER],
     "Copper": [ItemType.COPPER],
     "Unknown": [ItemType.UNKNOWN],
-    "Car": [ItemType.CAR],
+    "Car": [ItemType.CAR, ItemType.PEUGEOT_207_AT_1404],
 }
 CATEGORY_ORDER = list(CATEGORY_GROUPS)
 # Reverse: type value -> category label
@@ -195,7 +196,7 @@ def _category_breakdown_no_car(type_sums, to_display):
     Percentages are of the no-Car total, so a multi-type category like Golds can be
     read as e.g. Gold 18k 5% + Coin-Emami 3%.
     """
-    sums = {t: v for t, v in type_sums.items() if t != ItemType.CAR.value and v > 0}
+    sums = {t: v for t, v in type_sums.items() if TYPE_TO_CATEGORY.get(t) != "Car" and v > 0}
     total = sum(sums.values())
     by_cat = {}
     for t, v in sums.items():
@@ -1010,6 +1011,111 @@ def save_total_view(request):
     return redirect(reverse("admin:finance_totalsnapshot_changelist"))
 
 
+def _safe_next(request, default):
+    next_url = request.POST.get("next") or request.GET.get("next")
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return next_url
+    return default
+
+
+def _sync_remote_label(remote):
+    who = remote.get("device") or "unknown device"
+    when = remote.get("pushed_at") or "unknown time"
+    return f"{who}, {when}"
+
+
+@staff_member_required
+def sync_view(request):
+    """POST: one smart sync with Workers KV (push, pull, or stop at a conflict for the user to pick)."""
+    back = _safe_next(request, reverse("admin:finance_item_changelist"))
+    if request.method != "POST":
+        return redirect(back)
+    if not db_sync.is_configured():
+        messages.info(request, "Set up sync first.")
+        return redirect(reverse("admin:finance_item_sync_settings") + "?" + urlencode({"next": back}))
+    force = request.POST.get("force")
+    user_pk = request.user.pk
+    try:
+        result = db_sync.sync(force=force if force in ("push", "pull") else None)
+    except db_sync.SyncError as exc:
+        messages.error(request, f"Sync failed: {exc}")
+        return redirect(back)
+
+    action = result["action"]
+    if action == "conflict":
+        context = {
+            "title": "Sync conflict",
+            "opts": Item._meta,
+            "remote_label": _sync_remote_label(result["remote"]),
+            "last_sync": result["last_sync"],
+            "next": back,
+        }
+        return render(request, "admin/finance/item/sync_conflict.html", context)
+    if action == "pulled":
+        # The pulled database has its own sessions table; log the same user back in so the
+        # desktop server doesn't bounce to the login page.
+        from django.contrib.auth import get_user_model, login
+
+        user = get_user_model().objects.filter(pk=user_pk).first()
+        if user is not None:
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        messages.success(
+            request,
+            f"Pulled the cloud copy ({_sync_remote_label(result['remote'])}). "
+            "The previous local database was backed up first.",
+        )
+    elif action == "pushed":
+        messages.success(request, f"Pushed this database to the cloud ({result['size'] / 1024:,.0f} KB).")
+    else:
+        messages.success(request, "Already in sync.")
+    return redirect(back)
+
+
+@staff_member_required
+def sync_settings_view(request):
+    """Cloudflare KV credentials and this device's name, stored in DATA_DIR/sync.json (not the DB)."""
+    config = db_sync.load_config()
+    if request.method == "POST" and request.POST.get("connect"):
+        try:
+            config = db_sync.connect_with_token(
+                request.POST.get("token", ""), (request.POST.get("device_name") or "").strip()
+            )
+        except db_sync.SyncError as exc:
+            messages.error(request, f"Couldn't connect: {exc}")
+            return redirect(request.get_full_path())
+        where = config.get("account_name") or config["account_id"]
+        messages.success(request, f"Connected to Cloudflare ({where}, KV namespace “{db_sync.DEFAULT_NAMESPACE}”). Sync is ready.")
+        return redirect(_safe_next(request, reverse("admin:finance_item_changelist")))
+    if request.method == "POST":
+        for field in db_sync.CONFIG_FIELDS:
+            value = (request.POST.get(field) or "").strip()
+            # A blank secret means "keep the stored one", so it never has to be shown.
+            if field == db_sync.SECRET_FIELD and not value:
+                continue
+            config[field] = value
+        if request.POST.get("reset_state"):
+            config.pop("state", None)
+        db_sync.save_config(config)
+        messages.success(request, "Sync settings saved.")
+        return redirect(_safe_next(request, reverse("admin:finance_item_changelist")))
+    form = {f: config.get(f, "") for f in db_sync.CONFIG_FIELDS if f != db_sync.SECRET_FIELD}
+    form.setdefault("object_key", "")
+    context = {
+        "title": "Sync settings",
+        "opts": Item._meta,
+        "form": form,
+        "has_secret": bool(config.get(db_sync.SECRET_FIELD)),
+        "connected": db_sync.is_configured(config),
+        "account_name": config.get("account_name", ""),
+        "token_url": db_sync.TOKEN_TEMPLATE_URL,
+        "state": config.get("state"),
+        "next": request.GET.get("next", ""),
+    }
+    return render(request, "admin/finance/item/sync_settings.html", context)
+
+
 def _snapshot_diff(old, new):
     """
     Compare two TotalSnapshots (``old`` earlier). Items are matched by id (falling back to
@@ -1157,6 +1263,17 @@ class ItemAdmin(admin.ModelAdmin):
     list_filter = ("type", "user")
     search_fields = ("name", "description")
     raw_id_fields = ("user",)
+    fieldsets = (
+        (None, {"fields": (
+            "name", "description", "type", "user", "last_price", "factor", "stock",
+            "blocked_factor", "blocked_stock",
+        )}),
+        ("Car (bama price minus mileage)", {
+            "classes": ("collapse",),
+            "description": "% off zero-km price = min(base + per 1,000 km × km / 1000, max); none at 0 km.",
+            "fields": ("mileage_km", "used_base_drop_pct", "used_drop_per_1000km_pct", "used_max_drop_pct"),
+        }),
+    )
 
     actions = ["recalculate_last_price", "sum_selected_items", "rebalance_from_selected", "export_selected_json"]
 
@@ -1199,6 +1316,8 @@ class ItemAdmin(admin.ModelAdmin):
             path("rebalance/save/", self.admin_site.admin_view(save_plan_view), name="finance_item_rebalance_save"),
             path("rebalance/plans/<int:pk>/delete/", self.admin_site.admin_view(delete_plan_view), name="finance_item_rebalance_delete"),
             path("save-total/", self.admin_site.admin_view(save_total_view), name="finance_item_save_total"),
+            path("sync/", self.admin_site.admin_view(sync_view), name="finance_item_sync"),
+            path("sync/settings/", self.admin_site.admin_view(sync_settings_view), name="finance_item_sync_settings"),
         ]
         return extra + urls
 

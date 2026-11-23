@@ -10,6 +10,10 @@ class BasePriceFetcher(ABC):
         """Fetch and return the current price, or None on failure."""
         pass
 
+    def adjust_for_item(self, price: Decimal, item) -> Decimal:
+        """Turn the fetched unit price into this item's price (e.g. a car's mileage). Default: as is."""
+        return price
+
     @property
     @abstractmethod
     def url(self) -> str:

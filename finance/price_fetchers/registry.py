@@ -1,4 +1,5 @@
 from finance.enums import ItemType
+from finance.price_fetchers.bama import BamaCarPriceFetcher
 from finance.price_fetchers.base import BasePriceFetcher
 from finance.price_fetchers.charisma import (
     CharismaCopperPriceFetcher,
@@ -24,6 +25,7 @@ _REGISTRY: dict[ItemType, BasePriceFetcher] = {
     ItemType.SILVER: CharismaSilverPriceFetcher(),
     ItemType.COPPER: CharismaCopperPriceFetcher(),
     ItemType.AYAR_FUND: MofidAyarPriceFetcher(),
+    ItemType.PEUGEOT_207_AT_1404: BamaCarPriceFetcher("peugeot_207_attu5p", model_year=1404),
 }
 
 

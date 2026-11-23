@@ -241,10 +241,9 @@
       <td><a href="{% url 'admin:finance_item_rebalance' %}?{% if sp.query %}{{ sp.query }}&amp;{% endif %}plan={{ sp.pk }}">{% if current_plan.pk == sp.pk %}<strong>{{ sp.name }}</strong> <span class="rb-hint">(open)</span>{% else %}{{ sp.name }}{% endif %}</a></td>
       <td class="rb-hint">{{ sp.created_at|date:"Y-m-d H:i" }}</td>
       <td>
-        <form method="post" action="{% url 'admin:finance_item_rebalance_delete' sp.pk %}" style="margin: 0;"
-              onsubmit="return confirm('Delete this plan?');">
+        <form method="post" action="{% url 'admin:finance_item_rebalance_delete' sp.pk %}" style="margin: 0;">
           {% csrf_token %}
-          <input type="submit" value="Delete" style="background: none; border: 0; color: var(--error-fg, #ba2121); cursor: pointer; padding: 4px 8px;">
+          <input type="submit" value="Delete" data-confirm="Tap again to delete" style="background: none; border: 0; color: var(--error-fg, #ba2121); cursor: pointer; padding: 4px 8px;">
         </form>
       </td>
     </tr>

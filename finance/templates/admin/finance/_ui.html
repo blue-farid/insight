@@ -154,6 +154,8 @@
   .fx-seg label:has(input:checked) { background: var(--default-button-bg, #205067); color: var(--button-fg, #fff); font-weight: 600; }
   .fx-seg label:has(input:focus-visible) { outline: 2px solid var(--fx-accent); outline-offset: -2px; }
 
+  [data-confirm].fx-armed { outline: 2px solid var(--error-fg, #ba2121); outline-offset: 1px; }
+
   .fx-empty {
     padding: 28px 16px; text-align: center; color: var(--fx-quiet);
     border: 1px dashed var(--fx-border); border-radius: var(--fx-radius);
@@ -176,6 +178,25 @@
   }
 </style>
 <script>
+  // Two-tap confirm for destructive buttons: <button data-confirm="Tap again to …">.
+  // The first tap only swaps in that label; a second tap within 5 s submits. Used instead
+  // of window.confirm(), which the app's WebView (Android and macOS) silently answers "no".
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-confirm]');
+    if (!btn || btn.dataset.armed === '1') return;
+    e.preventDefault();
+    var isInput = btn.tagName === 'INPUT';
+    var label = isInput ? btn.value : btn.textContent;
+    btn.dataset.armed = '1';
+    btn.classList.add('fx-armed');
+    if (isInput) btn.value = btn.dataset.confirm; else btn.textContent = btn.dataset.confirm;
+    setTimeout(function () {
+      btn.dataset.armed = '';
+      btn.classList.remove('fx-armed');
+      if (isInput) btn.value = label; else btn.textContent = label;
+    }, 5000);
+  });
+
   // Chart.js draws legend and axis text with a hardcoded grey that vanishes in
   // dark mode; read the admin's colours instead. Called by pages that chart.
   window.fxChartTheme = function () {

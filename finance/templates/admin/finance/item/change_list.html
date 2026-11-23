@@ -81,6 +81,9 @@
   {% include "admin/finance/_save_total.html" %}
 </li>
 <li>
+  {% include "admin/finance/_sync.html" %}
+</li>
+<li>
   <a href="{% url 'admin:finance_item_sumlastprices' %}" class="button" role="button">Sum last prices</a>
 </li>
 <li>
@@ -97,5 +100,8 @@
 </li>
 <li>
   <a href="{% url 'admin:finance_item_import_json' %}" class="button" role="button">Import JSON</a>
+</li>
+<li>
+  <a href="{% url 'admin:finance_item_sync_settings' %}" class="button" role="button">Sync settings</a>
 </li>
 {% endblock %}

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 
@@ -18,6 +20,24 @@ class Item(models.Model):
         help_text="How much of the factor is blocked (e.g. 100 when factor is your USDT amount)",
     )
     blocked_stock = models.IntegerField(default=0, help_text="How many of the stock are blocked")
+    # Cars only: km driven. The bama fetcher discounts the zero-km market price by it.
+    mileage_km = models.PositiveIntegerField(
+        default=0, help_text="Cars: kilometres driven (کارکرد); 0 = zero-km",
+    )
+    # Cars only: how mileage discounts the zero-km price. Percent off =
+    # min(base + per_1000_km × km / 1000, max); nothing off at 0 km.
+    used_base_drop_pct = models.DecimalField(
+        max_digits=6, decimal_places=3, default=Decimal("2"),
+        help_text="Cars: % off the zero-km price for no longer being zero (any km > 0)",
+    )
+    used_drop_per_1000km_pct = models.DecimalField(
+        max_digits=6, decimal_places=3, default=Decimal("0.33"),
+        help_text="Cars: extra % off per 1,000 km driven",
+    )
+    used_max_drop_pct = models.DecimalField(
+        max_digits=6, decimal_places=3, default=Decimal("35"),
+        help_text="Cars: cap on the total % off",
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

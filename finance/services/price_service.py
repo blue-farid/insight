@@ -27,7 +27,10 @@ def get_current_price(item_or_type: Item | ItemType) -> Decimal | None:
     fetcher = get_fetcher(item_type)
     if fetcher is None:
         return None
-    return fetcher.fetch_price()
+    price = fetcher.fetch_price()
+    if price is None or not hasattr(item_or_type, 'type'):
+        return price
+    return fetcher.adjust_for_item(price, item_or_type)
 
 
 def get_final_price(item: Item) -> Decimal | None:

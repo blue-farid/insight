@@ -50,6 +50,10 @@ def export_items_json(queryset, include_price_history=True, include_usdt_rates=F
                 "stock": obj.stock,
                 "blocked_factor": _decimal_str(obj.blocked_factor),
                 "blocked_stock": obj.blocked_stock,
+                "mileage_km": obj.mileage_km,
+                "used_base_drop_pct": _decimal_str(obj.used_base_drop_pct),
+                "used_drop_per_1000km_pct": _decimal_str(obj.used_drop_per_1000km_pct),
+                "used_max_drop_pct": _decimal_str(obj.used_max_drop_pct),
                 "type": obj.type,
             }
             for obj in items
@@ -124,6 +128,12 @@ def import_items_json(user, data, import_price_history=True, import_usdt_rates=F
             # Absent in older exports -> nothing blocked.
             blocked_factor=_parse_decimal(row.get("blocked_factor")) or Decimal("0"),
             blocked_stock=row.get("blocked_stock") or 0,
+            mileage_km=row.get("mileage_km") or 0,
+            # Absent in older exports -> the model defaults.
+            **{
+                f: v for f in ("used_base_drop_pct", "used_drop_per_1000km_pct", "used_max_drop_pct")
+                if (v := _parse_decimal(row.get(f))) is not None
+            },
             type=item_type,
         )
         item.save()

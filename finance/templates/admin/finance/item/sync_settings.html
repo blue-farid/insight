@@ -1,0 +1,99 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/finance/_ui.html" %}
+<style>
+  .sy-form label { display: block; font-weight: 600; margin: 0 0 4px; }
+  .sy-form input[type=text], .sy-form input[type=password] { width: 100%; box-sizing: border-box; }
+  .sy-form .fx-form-row { display: block; }
+  .sy-steps { padding-left: 1.3em; margin: 0; }
+  .sy-steps li { margin: 0 0 16px; }
+  .sy-steps li > .button { margin-bottom: 6px; }
+  details.fx-card summary { cursor: pointer; }
+</style>{% endblock %}
+
+{% block content %}
+<div class="fx-page">
+  {% include "admin/finance/_back.html" %}
+  <div class="fx-card" style="max-width: 560px;">
+    <p class="fx-lead" style="margin-top: 0;">
+      The 🔄 Sync button keeps this database and one copy in Cloudflare Workers KV in step: it
+      pushes when only this device changed, pulls when only the cloud copy changed, and asks you
+      when both did. It uses <strong>your own Cloudflare account</strong> — the app ships with none.
+      KV is on Cloudflare's free plan; no card or PayPal needed.
+    </p>
+    {% if connected %}
+    <div class="fx-alert" style="margin-bottom: 1em;">
+      ✅ Connected{% if account_name %} to <strong>{{ account_name }}</strong>{% endif %},
+      KV namespace <code>insight-sync</code>{% if state %} · last synced {{ state.synced_at }}{% endif %}.
+    </div>
+    {% endif %}
+    <form method="post" class="sy-form">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="connect" value="1">
+      <ol class="sy-steps">
+        <li>
+          <a href="{{ token_url }}" target="_blank" rel="noopener" class="button" role="button">Open Cloudflare ↗</a>
+          <div class="fx-hint">Sign in if asked. The token form is already filled in — scroll down,
+          press <em>Continue to summary</em>, then <em>Create Token</em>, and copy the token.</div>
+        </li>
+        <li>
+          <label for="token">Paste the token</label>
+          <input type="password" name="token" id="token" autocomplete="off" required>
+          <div class="fx-hint">Finds your account and creates the <code>insight-sync</code> KV
+          namespace. The token is saved only on this device, to read and write that copy.</div>
+        </li>
+        <li>
+          <label for="device_name">Name this device</label>
+          <input type="text" name="device_name" id="device_name" value="{{ form.device_name }}" placeholder="e.g. Phone, MacBook">
+          <div class="fx-hint">Shown on your other devices so you know where the cloud copy came from.</div>
+        </li>
+      </ol>
+      <div class="fx-actions">
+        <input type="submit" value="{% if connected %}Reconnect{% else %}Connect{% endif %}" class="button default">
+        <a href="{% url 'admin:finance_item_changelist' %}" class="button" role="button">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  <details class="fx-card fx-soft" style="max-width: 560px; margin-top: 18px;">
+    <summary><strong>Advanced: enter KV details by hand</strong></summary>
+    <form method="post" class="sy-form" style="margin-top: 12px;">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="fx-form-row">
+        <label for="account_id">Account ID</label>
+        <input type="text" name="account_id" id="account_id" value="{{ form.account_id }}" autocomplete="off" required>
+      </div>
+      <div class="fx-form-row">
+        <label for="namespace_id">KV namespace ID</label>
+        <input type="text" name="namespace_id" id="namespace_id" value="{{ form.namespace_id }}" autocomplete="off" required>
+      </div>
+      <div class="fx-form-row">
+        <label for="api_token">API token (Workers KV Storage: Edit)</label>
+        <input type="password" name="api_token" id="api_token" autocomplete="new-password"
+               placeholder="{% if has_secret %}Saved — leave blank to keep it{% endif %}" {% if not has_secret %}required{% endif %}>
+      </div>
+      <div class="fx-form-row">
+        <label for="object_key">Key name in the namespace</label>
+        <input type="text" name="object_key" id="object_key" value="{{ form.object_key }}" placeholder="insight.sqlite3">
+      </div>
+      <div class="fx-form-row">
+        <label for="device_name_manual">This device's name</label>
+        <input type="text" name="device_name" id="device_name_manual" value="{{ form.device_name }}">
+      </div>
+      {% if state %}
+      <label class="fx-check">
+        <input type="checkbox" name="reset_state" value="1">
+        <span>Forget the last sync (the next sync will ask which side to keep unless both are identical)</span>
+      </label>
+      {% endif %}
+      <div class="fx-actions">
+        <input type="submit" value="Save" class="button default">
+      </div>
+    </form>
+  </details>
+</div>
+{% endblock %}

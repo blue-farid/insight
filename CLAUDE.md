@@ -83,7 +83,14 @@ dict. Two entry points wrap that same function: the `run_finance_updates` manage
 
 ### Price fetching
 
-`finance/price_fetchers/` contains fetcher classes (one per source: tabdeal, coin_emami, charisma, mofid). `registry.py` maps each `ItemType` to its fetcher. `finance/services/price_service.py` is the public interface: `get_current_price(item_or_type)` and `get_final_price(item)`.
+`finance/price_fetchers/` contains fetcher classes (one per source: tabdeal, coin_emami, charisma, mofid, bama). `registry.py` maps each `ItemType` to its fetcher. `finance/services/price_service.py` is the public interface: `get_current_price(item_or_type)` and `get_final_price(item)`.
+
+A fetcher may override `adjust_for_item(price, item)`; `get_current_price(item)` applies it
+(not when given a bare `ItemType`). The bama fetcher reads a car's zero-km market price for one
+model year from the page's `__NUXT_DATA__` and discounts it by the item's own car fields
+(`used_car_price`): `mileage_km`, and percentages `used_base_drop_pct` (flat, once km > 0),
+`used_drop_per_1000km_pct` and the cap `used_max_drop_pct`. All car types sit
+in the "Car" category, which is what the "excluding Car" charts filter on.
 
 To add support for a new item type: add the type to `enums.py`, write a fetcher in `price_fetchers/`, register it in `registry.py`.
 
@@ -151,6 +158,34 @@ zipped by position (`_parse_what_if`): hypothetical buys with *new outside money
 top of the portfolio in memory only. Total grows by the amount; charts show the result, a
 table shows each category before → after, and "Save total" is hidden so a fake total can't
 be snapshotted. Nothing is written to the DB.
+
+### Cloud sync (Cloudflare Workers KV)
+
+`finance/services/db_sync.py` syncs the whole SQLite file with one value in a Workers KV
+namespace (`insight-sync`); `sync_view` (the "🔄 Sync" button on the Items list and page
+toolbars) and `sync_settings_view` are in `admin.py`. KV, not R2: KV is on the free Workers
+plan with no payment method, R2 needs a card even for its free tier. One button picks the
+direction: push if only this device changed since the last sync, pull if only the cloud
+copy did (local copy backed up to `DATA_DIR/sync-backups/` first, last 5 kept), conflict
+page if both did; a fresh device with no data of its own just pulls. "Changed" means the
+`fingerprint()` of user-entered data (`FINGERPRINT_TABLES`: items minus `last_price`, total
+snapshots, saved plans), not file bytes, so sessions, scheduler runs and price updates
+don't count. The fingerprint, device, time and a random `version` (KV has no ETag) are
+stored as the key's KV metadata. KV is eventually consistent (~60 s) and caps a value at
+25 MiB. Credentials and sync state live in `DATA_DIR/sync.json` (mode 600, gitignored),
+never in the DB, so a pull can't clobber them. Every user brings their **own** Cloudflare
+account: never ship, hardcode or default any account ID, namespace or token (not in code,
+settings, the APK or pyproject); an unconfigured app just sends Sync to the settings page.
+
+Setup is one paste: "Open Cloudflare" opens `TOKEN_TEMPLATE_URL` (Cloudflare's documented
+pre-filled token page: `workers_kv_storage` edit + `account_settings` read); the pasted
+token goes to `connect_with_token()`, which finds the account and creates the namespace if
+needed. The token is stored in sync.json, since KV is only reachable through the REST API
+with it. Manual entry is still under "Advanced". In the packaged app,
+`InsightApp._on_navigation` sends any non-127.0.0.1 link to the system browser; on Android
+that needs the `staticProxy("toga_android.widgets.internal.webview")` line in pyproject.
+All calls are plain `requests` against the REST API (no SDK, so nothing extra in the
+Android build).
 
 ### Currency display pattern
 
