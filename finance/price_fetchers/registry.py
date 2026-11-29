@@ -8,6 +8,13 @@ from finance.price_fetchers.charisma import (
 from finance.price_fetchers.coin_emami import NerkhCoinPriceFetcher
 from finance.price_fetchers.mofid import MofidAyarPriceFetcher
 from finance.price_fetchers.tabdeal import TabdealPriceFetcher
+from finance.price_fetchers.tsetmc import (
+    ALTON_INS_CODE,
+    MESGUN_INS_CODE,
+    NAB_INS_CODE,
+    SIMIN_INS_CODE,
+    TsetmcFundPriceFetcher,
+)
 
 _REGISTRY: dict[ItemType, BasePriceFetcher] = {
     ItemType.GOLD_BAR_18: NerkhCoinPriceFetcher("GOLD18K"),
@@ -25,6 +32,10 @@ _REGISTRY: dict[ItemType, BasePriceFetcher] = {
     ItemType.SILVER: CharismaSilverPriceFetcher(),
     ItemType.COPPER: CharismaCopperPriceFetcher(),
     ItemType.AYAR_FUND: MofidAyarPriceFetcher(),
+    ItemType.ALTON_FUND: TsetmcFundPriceFetcher(ALTON_INS_CODE),
+    ItemType.MESGUN_FUND: TsetmcFundPriceFetcher(MESGUN_INS_CODE),
+    ItemType.NAB_FUND: TsetmcFundPriceFetcher(NAB_INS_CODE),
+    ItemType.SIMIN_FUND: TsetmcFundPriceFetcher(SIMIN_INS_CODE),
     ItemType.PEUGEOT_207_AT_1404: BamaCarPriceFetcher("peugeot_207_attu5p", model_year=1404),
 }
 

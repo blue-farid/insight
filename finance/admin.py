@@ -30,13 +30,14 @@ CATEGORY_GROUPS = {
     "Golds": [
         ItemType.GOLD_BAR_18, ItemType.GOLD_24K, ItemType.COIN_EMAMI, ItemType.COIN_ROB,
         ItemType.COIN_NIM, ItemType.COIN_BAHAR, ItemType.COIN_PRS100, ItemType.COIN_PRS400,
-        ItemType.XAUT, ItemType.AYAR_FUND,
+        ItemType.XAUT, ItemType.AYAR_FUND, ItemType.ALTON_FUND,
+        ItemType.NAB_FUND,
     ],
     "Crypto": [ItemType.BTC, ItemType.TON],
     "Not Rial Money": [ItemType.USDT],
     "Cash": [ItemType.Toman],
-    "Silver": [ItemType.SILVER],
-    "Copper": [ItemType.COPPER],
+    "Silver": [ItemType.SILVER, ItemType.SIMIN_FUND],
+    "Copper": [ItemType.COPPER, ItemType.MESGUN_FUND],
     "Unknown": [ItemType.UNKNOWN],
     "Car": [ItemType.CAR, ItemType.PEUGEOT_207_AT_1404],
 }
