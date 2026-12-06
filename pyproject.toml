@@ -7,7 +7,7 @@ version = "0.2.2"
 url = "https://example.com/insight"
 author = "Farid Masjedi"
 author_email = "farid.masjedi@nbe-group.com"
-license = "LicenseRef-Proprietary"
+license = "MIT"
 
 [tool.briefcase.app.insightapp]
 formal_name = "Insight"

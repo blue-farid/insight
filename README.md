@@ -269,4 +269,4 @@ allowed hosts.
 
 ## License
 
-Proprietary. All rights reserved.
+[MIT](LICENSE) © 2026 Farid Masjedi
