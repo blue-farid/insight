@@ -182,8 +182,11 @@ pre-filled token page: `workers_kv_storage` edit + `account_settings` read); the
 token goes to `connect_with_token()`, which finds the account and creates the namespace if
 needed. The token is stored in sync.json, since KV is only reachable through the REST API
 with it. Manual entry is still under "Advanced". In the packaged app,
-`InsightApp._on_navigation` sends any non-127.0.0.1 link to the system browser; on Android
-that needs the `staticProxy("toga_android.widgets.internal.webview")` line in pyproject.
+`InsightApp._on_navigation` sends any non-127.0.0.1 link to the system browser. On Android
+that is currently off: it needs `staticProxy("toga_android.widgets.internal.webview")` in
+`build_gradle_extra_content` *and* `androidx.webkit:webkit` in `build_gradle_dependencies`
+(the proxy without webkit crashes the app on launch), and Google's Maven repo is blocked
+from the build machine. So on Android external links open inside the WebView.
 All calls are plain `requests` against the REST API (no SDK, so nothing extra in the
 Android build).
 

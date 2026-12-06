@@ -40,6 +40,7 @@ build_gradle_dependencies = [
 ]
 # The WebView talks plain http to Django on 127.0.0.1.
 android_manifest_application_attrs_extra_content = 'android:usesCleartextTraffic="true"'
-# Lets the app intercept link clicks (WebView.on_navigation_starting), so external sites
-# like the Cloudflare sign-in open in the phone's browser instead of replacing the app.
-build_gradle_extra_content = 'android.defaultConfig.python.staticProxy("toga_android.widgets.internal.webview")'
+# No staticProxy("toga_android.widgets.internal.webview") here: on Android, link interception
+# (WebView.on_navigation_starting) would also need "androidx.webkit:webkit" in
+# build_gradle_dependencies, or the app crashes on launch, and Google's Maven repo can't be
+# reached from the build machine. Without it Toga logs a warning and links open in the WebView.
