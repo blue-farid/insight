@@ -3,7 +3,7 @@
 [tool.briefcase]
 project_name = "Insight"
 bundle = "com.insight"
-version = "0.2.2"
+version = "0.2.3"
 url = "https://example.com/insight"
 author = "Farid Masjedi"
 author_email = "farid.masjedi@nbe-group.com"
@@ -13,6 +13,8 @@ license = "MIT"
 formal_name = "Insight"
 description = "Personal finance tracker"
 long_description = "Personal finance tracker"
+# insight-{square,round,adaptive}-<size>.png, rendered by icons/render_icons.py.
+icon = "icons/insight"
 sources = ["insightapp", "insight", "finance", "users", "templates"]
 requires = [
     "Django==6.0.2",
@@ -30,6 +32,8 @@ requires = ["toga-winforms~=0.5.0"]
 [tool.briefcase.app.insightapp.android]
 requires = ["toga-android~=0.5.0"]
 base_theme = "Theme.MaterialComponents.Light.DarkActionBar"
+# Also the adaptive launcher icon's background: keep it equal to BG in icons/render_icons.py.
+splash_background_color = "#215570"
 build_gradle_dependencies = [
     "com.google.android.material:material:1.12.0",
     "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0",
